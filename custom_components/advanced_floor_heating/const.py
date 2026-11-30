@@ -161,6 +161,7 @@ CONF_PUMP_STOP_MINUTES = "pump_stop_minutes"
 DEFAULT_PUMP_STOP_MINUTES = 5               # som IHC: pumpen staar 5 min efter sidste ventil lukkede
 CONF_PUMP_MOTION_DAYS = "pump_motion_days"
 DEFAULT_PUMP_MOTION_DAYS = 7                # motion, hvis pumpen ikke har koert i saa mange dage (0 = fra)
+PUMP_MIN_OUTPUT = 1.0        # % udgang, der tæller som varmekald (PWM'en tænder ikke under 1 %)
 PUMP_MOTION_MINUTES = 5
 PUMP_MOTION_HOUR = 3
 ADVICE_UP_HOURS = 3                         # "Skru op" skal have holdt saa laenge foer der gives besked

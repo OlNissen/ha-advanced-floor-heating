@@ -339,8 +339,9 @@ Gruppen finder selv sine rum, ventiler og pumpekontakter ud fra rummene. Flytter
 
 **Pumpestyring:**
 
-- Pumpens kontakter tændes, så snart en ventil (rummets kontakt) i gruppen åbner.
-- De slukkes *efterløbet* efter, at den sidste er lukket. Åbner en ventil igen i mellemtiden, fortsætter pumpen.
+- **Varmekald:** en ventil (rummets kontakt) er tændt, **eller** et rum i gruppen har mindst 1 % udgang. Telestaterne pulser, så alle kan være slukket i samme øjeblik, selv om ventilerne er delvist åbne. Et rum, hvis telestat er utilgængelig, tæller ikke med via udgangen.
+- Pumpens kontakter tændes ved varmekald.
+- De slukkes *efterløbet* efter, at varmekaldet er væk, dvs. når alle ventiler står på 0 %. Kommer der kald igen i mellemtiden, fortsætter pumpen.
 - Efter en genstart af HA tændes pumpen ved kald, ellers slukkes den.
 - **Motion:** står pumpen stille i 7 dage, tændes den kl. 03:00 i 5 minutter (kræver tilbagemeldingen). Knappen *Pumpemotion nu* kører den med det samme.
 - Kontakten *Pumpestyring aktiv* slår det hele fra, så HA ikke rører pumpens kontakter.
@@ -401,8 +402,9 @@ Vælg en **fugtføler** under rummets *Konfigurer* (kræver også udetemperatur 
 
 Al PID-data ligger som attributter på `climate`-entiteten: `control_output`, `pid_p`, `pid_i`, `pid_d`, `pid_e`, `room_temperature`, `floor_temperature`, `max_floor_temperature`, `window_open`, `output_frozen` m.fl.
 
-## 🧩 Ændringer i 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Rettet (1.14.1): pumpens varmekald ser også på ventilernes **udgang i %**, så efterløbet ikke starter i PWM-pauserne
 - Ny (1.14.0): alarm for **tavs batteriføler**, og alarm for en reserveføler, der mangler
 - Ny (1.13.0): pumpegruppen beregner **farvezoner til målerne** og en **status pr. rum**
 - Ny (1.12.0): **reserve-rumføler**; batterialarmen dækker også reserve- og fugtføler; skimmelberegningen bruger fugtfølerens egen temperatur

@@ -20,7 +20,7 @@ from datetime import timedelta
 from .const import (
     DOMAIN, CONF_GROUP_ROOMS, CONF_PUMP_SWITCHES, CONF_PUMP_FEEDBACK, CONF_SHUNT_SENSOR,
     CONF_PUMP_STOP_MINUTES, DEFAULT_PUMP_STOP_MINUTES, CONF_PUMP_MOTION_DAYS, DEFAULT_PUMP_MOTION_DAYS,
-    PUMP_MOTION_MINUTES, PUMP_MOTION_HOUR, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, ADVICE_COOLDOWN_HOURS,
+    PUMP_MIN_OUTPUT, PUMP_MOTION_MINUTES, PUMP_MOTION_HOUR, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, ADVICE_COOLDOWN_HOURS,
     ADVICE_OUTPUT_HIGH, ADVICE_OUTPUT_LOW, ADVICE_SHORT, ADVICE_FLOOR_HEADROOM, ADVICE_LOW_SHARE,
     EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, MODE_OFF,
     SUPPLY_MARGIN, SHUNT_BAND, SHUNT_STEP, COLOR_GREEN, COLOR_ORANGE, COLOR_RED, COLOR_GREY,
@@ -315,9 +315,22 @@ class PumpGroupController:
         state = self.hass.states.get(entity_id)
         return state is not None and state.state == STATE_ON
 
+    def _room_calls(self, room):
+        """Rummet vil have varme: udgang mindst 1 %, og telestaten kan nås."""
+        state = self.hass.states.get(room._heater_switch)
+        if state is None or state.state in ("unavailable", "unknown"):
+            return False
+        return float(getattr(room, "_pid_signal", 0.0) or 0.0) >= PUMP_MIN_OUTPUT
+
     def demand(self):
-        """Mindst én ventil i gruppen er åben (telestat tændt)."""
-        return any(self._is_on(sw) for sw in self.valve_switches())
+        """Varmekald: en telestat er tændt, eller et rum har udgang over 0.
+
+        Telestaterne pulser (PWM), og alle kan være slukket i samme øjeblik, selv om ventilerne er
+        delvist åbne. Derfor tæller udgangen med, så efterløbet først starter, når alle står på 0 %.
+        """
+        if any(self._is_on(sw) for sw in self.valve_switches()):
+            return True
+        return any(self._room_calls(room) for room in self.rooms())
 
     def pump_running(self):
         fb = self.feedback
