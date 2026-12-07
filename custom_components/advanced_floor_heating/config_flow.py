@@ -12,6 +12,8 @@ from .const import (
     CONF_LINKED_ROOMS, CONF_LINK_WEIGHT, DEFAULT_LINK_WEIGHT,
     CONF_REVIEW_DAYS, DEFAULT_REVIEW_DAYS, CONF_ALLOW_AI_CHANGES,
     TYPE_PUMP, CONF_GROUP_ROOMS, CONF_PUMP_SWITCHES, CONF_PUMP_FEEDBACK, CONF_SHUNT_SENSOR,
+    CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
+    DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI,
     CONF_PUMP_STOP_MINUTES, DEFAULT_PUMP_STOP_MINUTES, CONF_PUMP_MOTION_DAYS, DEFAULT_PUMP_MOTION_DAYS,
     CONF_NOTIFY_IN_HA, CONF_NOTIFY_MOBILES, CONF_PUMP_GROUP, CONF_ROOM_PUMP_SWITCH,
     CONF_SUMMER_APPLIES, CONF_HUMIDITY_SENSOR, CONF_BACKUP_SENSOR, CONF_SILENT_HOURS, DEFAULT_SILENT_HOURS,
@@ -342,11 +344,21 @@ class AdvancedFloorHeatingOptionsFlowHandler(config_entries.OptionsFlow):
 
         if user_input is not None:
             data = dict(user_input)
-            for key in (CONF_PUMP_FEEDBACK, CONF_SHUNT_SENSOR):
+            for key in (CONF_PUMP_FEEDBACK, CONF_SHUNT_SENSOR, CONF_SHUNT_VALVE):
                 data.setdefault(key, None)
             for key in (CONF_GROUP_ROOMS, CONF_PUMP_SWITCHES):
                 data.setdefault(key, [])
             return self.async_create_entry(title="", data=data)
+        def number(key, default, minimum, maximum, step):
+            value = current(key)
+            return {
+                vol.Required(key, default=float(default if value is None else value)): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        mode=selector.NumberSelectorMode.BOX, min=minimum, max=maximum, step=step
+                    )
+                )
+            }
+
         return self.async_show_form(
             step_id="pump_options",
             data_schema=vol.Schema({
@@ -378,5 +390,11 @@ class AdvancedFloorHeatingOptionsFlowHandler(config_entries.OptionsFlow):
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, min=0, max=90, step=1)
                 ),
+                # Tilvalg: regulering af shuntens fremløb (tom = fra)
+                vol.Optional(CONF_SHUNT_VALVE, description={"suggested_value": current(CONF_SHUNT_VALVE)}):
+                    selector.EntitySelector(selector.EntitySelectorConfig(domain="switch")),
+                **number(CONF_SHUNT_MAX, DEFAULT_SHUNT_MAX, 30, 50, 1),
+                **number(CONF_SHUNT_KP, DEFAULT_SHUNT_KP, 0, 20, 0.1),
+                **number(CONF_SHUNT_KI, DEFAULT_SHUNT_KI, 0, 5, 0.05),
             }),
         )

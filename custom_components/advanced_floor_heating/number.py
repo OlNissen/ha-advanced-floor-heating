@@ -3,7 +3,7 @@ from homeassistant.components.number import NumberEntity, RestoreNumber
 from homeassistant.const import UnitOfTemperature
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import (
-    DOMAIN, MASTER_KEY, CONF_ENTRY_TYPE, TYPE_MASTER,
+    DOMAIN, MASTER_KEY, CONF_ENTRY_TYPE, TYPE_MASTER, TYPE_PUMP,
     DEFAULT_UNOCCUPIED_TEMP, DEFAULT_FROST_TEMP, CONF_ROOM_SENSOR,
 )
 from .helpers import UpdateListenerMixin, device_info, MASTER_SIGNAL, MASTER_VALUES_SIGNAL
@@ -19,6 +19,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
             MasterSummerNumber(entry),
             MasterPreheatNumber(entry),
         ])
+        return
+    if entry.data.get(CONF_ENTRY_TYPE) == TYPE_PUMP:
+        from .pump_entities import pump_numbers
+        async_add_entities(pump_numbers(hass, entry))
         return
     if entry.data.get(CONF_ROOM_SENSOR):
         async_add_entities([RoomSetpointNumber(entry), FloorSetpointNumber(entry)])

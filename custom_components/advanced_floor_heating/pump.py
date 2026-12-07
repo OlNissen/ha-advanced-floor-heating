@@ -28,6 +28,7 @@ from .const import (
 from .helpers import pump_signal
 from .master import get_master
 from .notify import notify
+from .shunt import ShuntRegulator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -225,6 +226,8 @@ class PumpGroupController:
         self._advice_since = None
         self._last_notified = None
         self._store = Store(hass, 1, f"{DOMAIN}_pump_{entry.entry_id}")
+        # Tilvalg: regulering af shuntens fremløb med en telestat (None = ikke sat op)
+        self.regulator = ShuntRegulator.from_options(self, lambda key, default=None: _opt(entry, key, default))
 
     # ------------------------------------------------------------------ indstillinger
 
@@ -293,10 +296,14 @@ class PumpGroupController:
         if self.motion_days > 0:
             self._unsubs.append(async_track_time_change(
                 self.hass, self._async_motion_daily, hour=PUMP_MOTION_HOUR, minute=0, second=0))
+        if self.regulator:
+            await self.regulator.async_start()
         # Kort pause, så rummene når at blive indlæst, før vi læser ventilerne
         self._unsubs.append(async_call_later(self.hass, 20, self._async_startup))
 
     def async_stop(self):
+        if self.regulator:
+            self.regulator.async_stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs = []
@@ -491,7 +498,8 @@ class PumpGroupController:
             self._advice_since = now
         self.advice, self.advice_rooms, self.rooms_regulating, self.mean_output = advice, starved, tot, mean
         sent = False
-        if self.advice_enabled and advice in (ADVICE_UP, ADVICE_DOWN):
+        automatic = self.regulator is not None and self.regulator.follow_demand
+        if self.advice_enabled and not automatic and advice in (ADVICE_UP, ADVICE_DOWN):
             hours = ADVICE_UP_HOURS if advice == ADVICE_UP else ADVICE_DOWN_HOURS
             held = now - self._advice_since >= hours * 3600
             cooled = self._last_notified is None or now - self._last_notified >= ADVICE_COOLDOWN_HOURS * 3600
@@ -530,5 +538,8 @@ class PumpGroupController:
                 f"**Du kan skrue shuntens termostat ned med cirka 2 °C** (mildere vejr), så gulvene ikke bliver "
                 f"varmere end nødvendigt.{extra}"
             )
+        if self.regulator:
+            message = message.replace("Drej shuntens termostat op", "Hæv *Shunt Setpunkt*").replace(
+                "skrue shuntens termostat ned", "sænke *Shunt Setpunkt*")
         notify(self.hass, f"afh_shunt_{self.entry_id}", f"Gulvvarme: {title}", message)
         self.hass.bus.async_fire(EVENT_SHUNT_ADVICE, {"group": self.name, "advice": advice, "rooms": starved})

@@ -1,13 +1,14 @@
 """Entiteter for en Pumpegruppe (pumpestyring og shunt-råd)."""
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.number import RestoreNumber
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS
+from .const import DOMAIN, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, SHUNT_TARGET_MIN, SHUNT_TARGET_MAX
 from .helpers import device_info, pump_signal
 from .pump import ADVICE_UP, _as_list
 
@@ -46,11 +47,26 @@ def pump_sensors(entry):
     out = [PumpStatusSensor(entry), ValvesOpenSensor(entry), ShuntAdviceSensor(entry)]
     if entry.options.get("shunt_sensor", entry.data.get("shunt_sensor")):
         out.append(ShuntTempSensor(entry))
+    if _has_regulation(entry):
+        out.append(ShuntValveSensor(entry))
     return out
 
 
+def _has_regulation(entry):
+    def option(key):
+        return entry.options.get(key, entry.data.get(key))
+    return bool(option("shunt_valve") and option("shunt_sensor"))
+
+
+def pump_numbers(hass, entry):
+    return [ShuntTargetNumber(entry)] if _has_regulation(entry) else []
+
+
 def pump_switches(entry):
-    return [PumpEnabledSwitch(entry), ShuntAdviceSwitch(entry)]
+    out = [PumpEnabledSwitch(entry), ShuntAdviceSwitch(entry)]
+    if _has_regulation(entry):
+        out.append(ShuntFollowSwitch(entry))
+    return out
 
 
 def pump_buttons(entry):
@@ -175,6 +191,67 @@ class ShuntTempSensor(_PumpEntity, SensorEntity):
             return None
 
 
+# ------------------------------------------------------------- shunt-regulering (tilvalg)
+
+class ShuntValveSensor(_PumpEntity, SensorEntity):
+    """Hvor meget shunt-telestaten er åben, og hvad reguleringen gør."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:valve"
+
+    def __init__(self, entry):
+        super().__init__(entry, "Shunt Ventil", "shunt_valve")
+
+    @property
+    def _reg(self):
+        return self.ctrl.regulator if self.ctrl else None
+
+    @property
+    def native_value(self):
+        return round(self._reg.duty) if self._reg else None
+
+    @property
+    def extra_state_attributes(self):
+        r = self._reg
+        if not r:
+            return {}
+        return {"status": r.status, "setpunkt": r.target, "fremloeb": r.flow(), "graense": r.max_temp,
+                "telestat": r.valve}
+
+
+class ShuntTargetNumber(_PumpEntity, RestoreNumber):
+    """Ønsket fremløbstemperatur."""
+
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_step = 0.5
+    _attr_native_min_value = SHUNT_TARGET_MIN
+    _attr_icon = "mdi:thermometer-water"
+
+    def __init__(self, entry):
+        super().__init__(entry, "Shunt Setpunkt", "shunt_target")
+
+    @property
+    def native_max_value(self):
+        reg = self.ctrl.regulator if self.ctrl else None
+        return reg.target_limit if reg else SHUNT_TARGET_MAX
+
+    @property
+    def native_value(self):
+        reg = self.ctrl.regulator if self.ctrl else None
+        return reg.target if reg else None
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None and self.ctrl and self.ctrl.regulator:
+            self.ctrl.regulator.set_target(last.native_value)
+
+    async def async_set_native_value(self, value):
+        if self.ctrl and self.ctrl.regulator:
+            self.ctrl.regulator.set_target(value)
+
+
 # ----------------------------------------------------------------------------- kontakter
 
 class _RestoredSwitch(_PumpEntity, RestoreEntity, SwitchEntity):
@@ -226,6 +303,25 @@ class ShuntAdviceSwitch(_RestoredSwitch):
         self.ctrl.advice_enabled = on
         if notify:
             self.ctrl.publish()
+
+
+class ShuntFollowSwitch(_RestoredSwitch):
+    """Tændt: setpunktet flyttes selv 1 °C ad gangen efter, om rummene mangler eller har rigeligt varme."""
+
+    _attr_icon = "mdi:thermometer-auto"
+
+    def __init__(self, entry):
+        super().__init__(entry, "Shunt Følg Behov", "shunt_follow")
+
+    @property
+    def is_on(self):
+        return bool(self.ctrl and self.ctrl.regulator and self.ctrl.regulator.follow_demand)
+
+    async def _set(self, on, notify=True):
+        if self.ctrl and self.ctrl.regulator:
+            self.ctrl.regulator.follow_demand = on
+            if notify:
+                self.ctrl.publish()
 
 
 # ------------------------------------------------------------------------------- knapper

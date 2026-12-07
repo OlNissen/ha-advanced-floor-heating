@@ -90,14 +90,18 @@
       },
       "pump_options": {
         "title": "Pumpegruppe",
-        "description": "Rummene vælger selv gruppen i deres indstillinger. Pumpen tændes ved varmekald og slukkes efter efterløbet. Står den stille i så mange dage, motioneres den kl. 03:00 i 5 minutter. Felterne for rum og kontakter er kun til særlige tilfælde.",
+        "description": "Rummene vælger selv gruppen i deres indstillinger. Pumpen tændes ved varmekald og slukkes efter efterløbet. Står den stille i så mange dage, motioneres den kl. 03:00 i 5 minutter. Felterne for rum og kontakter er kun til særlige tilfælde. Shunt-regulering er et tilvalg: vælg en telestat (strømløst lukket) og en fremløbsføler. Der SKAL også sidde en sikkerhedstermostat, som afbryder telestaten uafhængigt af HA.",
         "data": {
           "group_rooms": "Rum i gruppen",
           "pump_switches": "Kontakter der tænder pumpen",
           "pump_feedback": "Pumpens tilbagemelding (valgfri)",
           "shunt_sensor": "Shuntens fremløbsføler (valgfri)",
           "pump_stop_minutes": "Efterløb: minutter efter sidste lukkede ventil, før pumpen slukkes",
-          "pump_motion_days": "Motion: dage uden kørsel før pumpen motioneres (0 = fra)"
+          "pump_motion_days": "Motion: dage uden kørsel før pumpen motioneres (0 = fra)",
+          "shunt_valve": "Shunt-regulering: telestat på shunten (valgfri, tom = fra)",
+          "shunt_max": "Shunt-regulering: luk altid ved dette fremløb (°C)",
+          "shunt_kp": "Shunt-regulering: Kp (% pr. grad)",
+          "shunt_ki": "Shunt-regulering: Ki (% pr. minut pr. grad)"
         }
       }
     }

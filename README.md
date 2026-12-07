@@ -402,8 +402,37 @@ Vælg en **fugtføler** under rummets *Konfigurer* (kræver også udetemperatur 
 
 Al PID-data ligger som attributter på `climate`-entiteten: `control_output`, `pid_p`, `pid_i`, `pid_d`, `pid_e`, `room_temperature`, `floor_temperature`, `max_floor_temperature`, `window_open`, `output_frozen` m.fl.
 
-## 🧩 Ændringer i 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🔥 Shunt-regulering med telestat (tilvalg)
 
+I stedet for kun at få råd om at skrue på shunten kan styringen selv regulere **fremløbstemperaturen** med en telestat, der pulses i en 30 sekunders periode (som rummenes). Det er **slået fra**, indtil du vælger en telestat.
+
+> ⚠️ **Der SKAL sidde en sikkerhedstermostat** på fremløbet (ca. 40 °C), som afbryder strømmen til telestaten uden om HA og relæet. Går HA ned, mens udgangen er tændt, bliver den ved med at være tændt, og så kan fuld fjernvarmetemperatur nå gulvene. Softwarens grænser kan ikke beskytte mod det.
+
+**Det skal du bruge:** en telestat, der er **strømløst lukket (NC)**, en kontakt i HA der tænder den, og en fremløbsføler. Sættes telestaten på ventilen i stedet for termostathovedet, er den det eneste, der styrer temperaturen.
+
+**Sæt op:** pumpegruppens *Konfigurer* → vælg *Shuntens fremløbsføler* og *Shunt-regulering: telestat på shunten*. Så kommer disse entiteter:
+
+| Entitet | Betydning |
+|---|---|
+| `number.<gruppe>_shunt_setpunkt` | Ønsket fremløb (20 °C til grænsen minus 3 °C, højst 45 °C; standard 30 °C) |
+| `sensor.<gruppe>_shunt_ventil` | Hvor meget telestaten er åben, i %. Attributten `status` forklarer, hvad den gør |
+| `switch.<gruppe>_shunt_folg_behov` | Tilvalg (slået fra): flytter selv setpunktet 1 °C, højst hver 3. time: op, når et rum mangler varme, ned, når rummene har rigeligt, aldrig under det mindste fremløb gulvene kræver |
+
+**Telestaten lukkes altid, når**
+
+- intet rum i gruppen kalder på varme, eller pumpen står,
+- fremløbsføleren mangler eller viser en umulig værdi,
+- fremløbet når grænsen (standard 40 °C; åbner igen 3 °C under) – du får en besked,
+- den har været mindst 25 % åben i 20 minutter, mens fremløbet er mindst 3 °C under setpunktet og ikke stiger (død føler eller ingen varme) – prøver igen efter 60 minutter, og du får en besked,
+- HA starter, stopper eller gruppen genindlæses.
+
+En føler, der hænger på en værdi **tæt på** setpunktet, opdager softwaren ikke. Det er endnu en grund til sikkerhedstermostaten.
+
+Fjerner du telestaten fra gruppen, lukkes den og røres ikke mere. Kp (1,0 % pr. °C) og Ki (0,1 % pr. minut pr. °C) kan ændres i gruppens indstillinger; de er valgt roligt ud fra simulering og **ikke afprøvet på et rigtigt anlæg**.
+
+## 🧩 Ændringer i 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+
+- Ny (1.15.0): valgfri **regulering af shuntens fremløb** med en telestat
 - Rettet (1.14.2): udgangen springer ikke længere mellem højt og 0 ved gulvgrænsen, og umulige temperaturer (fx -157 °C) tæller som følerfejl i stedet for at give fuld varme
 - Rettet (1.14.1): pumpens varmekald ser også på ventilernes **udgang i %**, så efterløbet ikke starter i PWM-pauserne
 - Ny (1.14.0): alarm for **tavs batteriføler**, og alarm for en reserveføler, der mangler

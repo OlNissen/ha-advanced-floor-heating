@@ -90,14 +90,18 @@
       },
       "pump_options": {
         "title": "Pump group",
-        "description": "Rooms choose the group in their own settings. The pump starts on heat demand and stops after the run-on delay. If idle for the set number of days it is exercised at 03:00 for 5 minutes. The room and switch fields are only for special cases.",
+        "description": "Rooms choose the group in their own settings. The pump starts on heat demand and stops after the run-on delay. If idle for the set number of days it is exercised at 03:00 for 5 minutes. The room and switch fields are only for special cases. Shunt control is optional: pick a thermal actuator (normally closed) and a flow sensor. A safety thermostat that cuts the actuator independently of HA is REQUIRED.",
         "data": {
           "group_rooms": "Rooms in the group",
           "pump_switches": "Switches that start the pump",
           "pump_feedback": "Pump feedback (optional)",
           "shunt_sensor": "Shunt supply temperature sensor (optional)",
           "pump_stop_minutes": "Run-on: minutes after the last valve closed before the pump stops",
-          "pump_motion_days": "Exercise: days without running before the pump is exercised (0 = off)"
+          "pump_motion_days": "Exercise: days without running before the pump is exercised (0 = off)",
+          "shunt_valve": "Shunt control: actuator on the shunt (optional, empty = off)",
+          "shunt_max": "Shunt control: always close at this flow temperature (°C)",
+          "shunt_kp": "Shunt control: Kp (% per degree)",
+          "shunt_ki": "Shunt control: Ki (% per minute per degree)"
         }
       }
     }

@@ -5,7 +5,7 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS_ROOM = ["climate", "sensor", "number", "switch", "button", "select", "binary_sensor"]
 PLATFORMS_MASTER = ["select", "number", "binary_sensor", "sensor", "button", "datetime"]
-PLATFORMS_PUMP = ["sensor", "binary_sensor", "switch", "button"]
+PLATFORMS_PUMP = ["sensor", "binary_sensor", "switch", "button", "number"]
 
 
 def is_master(entry):
