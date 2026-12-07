@@ -196,7 +196,7 @@ Tillæggene er med i anti-windup, og I-leddet tilpasser sig dem. Kortets `pid_ff
 
 Hvert rum har `binary_sensor.<rum>_alarm` (type *problem*) med attributten `alarmer`. En alarm kommer, når:
 
-- en føler har manglet (eller været gammel) i mere end **15 minutter**, eller
+- en føler har manglet (eller været gammel eller ugyldig, dvs. under -30 °C eller over 60 °C) i mere end **15 minutter**, eller
 - udgangen har været **90 % eller mere i 90 minutter**, uden at gulvet er steget mindst 0,5 °C, og gulvet stadig er mere end 1 °C under sit mål – en mulig **fastsiddende ventil**.
 
 Kortet viser den første alarm i statuslinjen med rød tekst. `sensor.<rum>_driftstid_i_dag` viser, hvor mange timer ventilen har været åben i dag (nulstilles ved midnat). Brug alarmerne i en almindelig HA-automation til at få en notifikation.
@@ -394,7 +394,7 @@ Vælg en **fugtføler** under rummets *Konfigurer* (kræver også udetemperatur 
 
 ## 🛡 Sikkerhed
 
-- **Blød gulvgrænse:** nær maks. gulvtemperatur regulerer PID'en efter gulvet og holder det 0,3 °C under maks. (status `Gulvgrænse`). Når rummet (eller gulvmålet) igen kræver mindre varme end grænsen, regulerer den efter det. PID-værdier og cyklustider er de samme. Det hårde sikkerhedsstop ved maks. gælder stadig. Uden den bløde grænse slog varmen fra og til ved maks., mens I-leddet løb op, og udgangen sprang mellem 0 og 100 %.
+- **Blød gulvgrænse:** nær maks. gulvtemperatur regulerer PID'en efter gulvet og holder det 0,3 °C under maks. (status `Gulvgrænse`). Når rummet (eller gulvmålet) igen kræver mindre varme end grænsen, regulerer den efter det. PID-værdier og cyklustider er de samme. Det hårde sikkerhedsstop ved maks. gælder stadig. Kommer gulvet over holdepunktet, tages I-leddet hurtigt ned (60 %-point i timen pr. grad over), så udgangen finder et lavt, jævnt niveau i stedet for at springe mellem højt og 0. Uden den bløde grænse slog varmen fra og til ved maks., mens I-leddet løb op, og udgangen sprang mellem 0 og 100 %.
 - Gulvføleren er **påkrævet**: mangler den (`unavailable`/ugyldig værdi), slukkes varmen. Mangler rumføleren, og tilstanden bruger rummet, slukkes varmen også.
 - Når et rum genindlæses eller fjernes, stoppes de gamle regulerings-løkker og kontakten slukkes (før blev løkkerne liggende og kæmpede mod de nye).
 
@@ -402,8 +402,9 @@ Vælg en **fugtføler** under rummets *Konfigurer* (kræver også udetemperatur 
 
 Al PID-data ligger som attributter på `climate`-entiteten: `control_output`, `pid_p`, `pid_i`, `pid_d`, `pid_e`, `room_temperature`, `floor_temperature`, `max_floor_temperature`, `window_open`, `output_frozen` m.fl.
 
-## 🧩 Ændringer i 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Rettet (1.14.2): udgangen springer ikke længere mellem højt og 0 ved gulvgrænsen, og umulige temperaturer (fx -157 °C) tæller som følerfejl i stedet for at give fuld varme
 - Rettet (1.14.1): pumpens varmekald ser også på ventilernes **udgang i %**, så efterløbet ikke starter i PWM-pauserne
 - Ny (1.14.0): alarm for **tavs batteriføler**, og alarm for en reserveføler, der mangler
 - Ny (1.13.0): pumpegruppen beregner **farvezoner til målerne** og en **status pr. rum**

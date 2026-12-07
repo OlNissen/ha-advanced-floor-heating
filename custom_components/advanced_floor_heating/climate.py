@@ -23,7 +23,7 @@ from .const import (
     CONF_LINKED_ROOMS, CONF_LINK_WEIGHT, DEFAULT_LINK_WEIGHT, CONF_PUMP_GROUP, CONF_ROOM_PUMP_SWITCH,
     STUCK_VALVE_MINUTES, STUCK_VALVE_MIN_RISE, SENSOR_ALARM_MINUTES, SUPPLY_MARGIN,
     VERIFY_DELAY_SECONDS, VERIFY_RETRIES, CONF_SUMMER_APPLIES, STATUS_SUMMER,
-    CONF_HUMIDITY_SENSOR, THERMAL_SAVE_DELAY, FLOOR_LIMIT_MARGIN, STATUS_FLOOR_LIMIT, CONF_BACKUP_SENSOR,
+    CONF_HUMIDITY_SENSOR, THERMAL_SAVE_DELAY, FLOOR_LIMIT_MARGIN, STATUS_FLOOR_LIMIT, FLOOR_UNWIND_RATE, TEMP_VALID_MIN, TEMP_VALID_MAX, CONF_BACKUP_SENSOR,
     MOLD_CLEAR_RH, MOLD_ALARM_RH, CONF_SILENT_HOURS, DEFAULT_SILENT_HOURS,
 )
 from homeassistant.helpers.storage import Store
@@ -244,16 +244,18 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
     # ------------------------------------------------------------------ helpers
 
     def _sensor_problem(self, entity_id):
-        """None hvis foeleren er i orden, ellers 'mangler' eller 'gammel'."""
+        """None hvis foeleren er i orden, ellers 'mangler', 'ugyldig', 'gammel' eller 'tavs'."""
         if not entity_id:
             return "mangler"
         state = self.hass.states.get(entity_id)
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return "mangler"
         try:
-            float(state.state)
+            value = float(state.state)
         except (TypeError, ValueError):
             return "mangler"
+        if not TEMP_VALID_MIN <= value <= TEMP_VALID_MAX:  # fanger også nan
+            return "ugyldig"
         if self._stale_hours > 0:
             seen = getattr(state, "last_reported", None) or state.last_updated
             if (dt_util.utcnow() - seen).total_seconds() > self._stale_hours * 3600:
@@ -730,7 +732,7 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         ):
             return
         status = self._regulation_status or ""
-        if "mangler" in status or "gammel" in status or "tavs" in status or status.startswith(("Sikkerhedsstop", "Sommerstop", STATUS_FLOOR_LIMIT)):
+        if "mangler" in status or "ugyldig" in status or "gammel" in status or "tavs" in status or status.startswith(("Sikkerhedsstop", "Sommerstop", STATUS_FLOOR_LIMIT)):
             return
         floor = self._read_temp(self._floor_sensor)
         if floor is None:
@@ -1225,6 +1227,11 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             pass  # Clamp negative
         else:
             self._integral_sum += i_step
+
+        # Over holdepunktet ved gulvgrænsen: I-leddet er samlet op, mens gulvet var koldere, og med
+        # kun få tiendedeles overskridelse ville det falde i timevis. Tag det ned hurtigere.
+        if self._floor_limited and limit_error < 0 and self._ki > 0:
+            self._integral_sum += FLOOR_UNWIND_RATE * limit_error * (dt / 3600.0) / self._ki
 
         if self._integral_sum < 0.0:
             self._integral_sum = 0.0

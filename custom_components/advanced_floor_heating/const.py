@@ -61,6 +61,13 @@ DEFAULT_STALE_HOURS = 0
 # Blød gulvgrænse: nær maks. gulvtemperatur regulerer PID'en efter gulvet i stedet for at slå fra og til
 FLOOR_LIMIT_MARGIN = 0.3      # gulvet holdes så mange grader under maks.; det hårde stop ved maks. gælder stadig
 STATUS_FLOOR_LIMIT = "Gulvgrænse"
+# Er gulvet over holdepunktet, tages I-leddet hurtigt ned, så udgangen ikke bliver hængende højt og
+# rammer det hårde stop igen og igen (%-point udgang pr. time pr. grad over holdepunktet)
+FLOOR_UNWIND_RATE = 60.0
+
+# Målinger uden for dette område er følerfejl (fx -157 °C eller 85 °C) og tæller ikke
+TEMP_VALID_MIN = -30.0
+TEMP_VALID_MAX = 60.0
 
 STUCK_VALVE_MINUTES = 90      # fuld udgang saa laenge uden at gulvet stiger ...
 STUCK_VALVE_MIN_RISE = 0.5    # ... mindst saa mange grader
