@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -46,6 +46,8 @@ class ShuntRegulator:
         self._integral = 0.0
         self._ramp_low = None               # opstart: laveste fremløb set, mens der trappes op
         self._ramping = True                # trap op, til fremløbet reagerer (efter start og nulstilling)
+        self._last_flow = None              # (tid, fremløb) til stigningstakten
+        self._rise = 0.0                    # udglattet stigning i grader pr. minut
         self._hot = False
         self._hot_room = None               # rum uden telestat, hvis gulv er for varmt
         self._conflict_warned = False
@@ -167,6 +169,23 @@ class ShuntRegulator:
         rate = SHUNT_RAMP_FAST if self._integral < SHUNT_RAMP_KNEE else SHUNT_RAMP
         self._integral = min(SHUNT_RAMP_MAX, self._integral + rate * SHUNT_INTERVAL_SECONDS / 60.0)
 
+    def _track_rise(self, now, temp):
+        """Hvor hurtigt fremløbet stiger. Måles hele tiden, så den er frisk, når reguleringen går i gang."""
+        if self._last_flow is not None:
+            seconds = now - self._last_flow[0]
+            if seconds < SHUNT_INTERVAL_SECONDS / 2:
+                return
+            rate = (temp - self._last_flow[1]) * 60.0 / seconds if seconds <= 5 * SHUNT_INTERVAL_SECONDS else 0.0
+            self._rise = 0.5 * self._rise + 0.5 * rate
+        self._last_flow = (now, temp)
+
+    def _brake(self, temp):
+        """Telestaten er længe om at lukke igen: luk allerede, mens fremløbet stiger op mod setpunktet,
+        i stedet for først når det er passeret. I-leddet røres ikke."""
+        if temp < self.target - SHUNT_BRAKE_BELOW:
+            return 0.0
+        return min(SHUNT_BRAKE_MAX, SHUNT_BRAKE * max(0.0, self._rise))
+
     def _close(self, status):
         self.duty = 0.0
         self.status = status
@@ -191,6 +210,7 @@ class ShuntRegulator:
         if temp is None:
             self._close(STATUS_NO_SENSOR)
             return self.duty
+        self._track_rise(now, temp)
         if temp >= self.max_temp:
             if not self._hot:
                 self._warn(
@@ -227,7 +247,7 @@ class ShuntRegulator:
         self._ramp(temp, error)
         ki = self.ki * (SHUNT_DOWN_FACTOR if error < 0 else 1.0)
         self._integral = max(0.0, min(100.0, self._integral + ki * error * SHUNT_INTERVAL_SECONDS / 60.0))
-        self.duty = max(0.0, min(100.0, self.kp * error + self._integral))
+        self.duty = max(0.0, min(100.0, self.kp * error + self._integral - self._brake(temp)))
         if error <= -SHUNT_OVERSHOOT:
             self.duty = 0.0
         self.status = STATUS_RUN
