@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -44,6 +44,8 @@ class ShuntRegulator:
         self.duty = 0.0
         self.status = STATUS_OFF
         self._integral = 0.0
+        self._ramp_low = None               # opstart: laveste fremløb set, mens der trappes op
+        self._ramping = True                # trap op, til fremløbet reagerer (efter start og nulstilling)
         self._hot = False
         self._hot_room = None               # rum uden telestat, hvis gulv er for varmt
         self._conflict_warned = False
@@ -140,6 +142,23 @@ class ShuntRegulator:
 
     # ------------------------------------------------------------------- regulering
 
+    def _reset_integral(self):
+        self._integral = 0.0
+        self._ramping = True
+        self._ramp_low = None
+
+    def _ramp(self, temp, error):
+        """En telestat rører sig først ved en vis udgang, og den kendes ikke. Efter start/nulstilling trappes
+        der derfor jævnt op, indtil fremløbet svarer; derfra regulerer PI'en alene."""
+        if not self._ramping or error < SHUNT_RAMP_ERROR:
+            return
+        self._ramp_low = temp if self._ramp_low is None else min(self._ramp_low, temp)
+        if temp - self._ramp_low >= SHUNT_RAMP_RISE:
+            self._ramping = False
+            return
+        # Loft, indtil fremløbet svarer: en hængende føler må ikke få udgangen helt op
+        self._integral = min(SHUNT_RAMP_MAX, self._integral + SHUNT_RAMP * SHUNT_INTERVAL_SECONDS / 60.0)
+
     def _close(self, status):
         self.duty = 0.0
         self.status = status
@@ -171,7 +190,7 @@ class ShuntRegulator:
                     f"så shunt-telestaten er lukket. Tjek telestaten og shunten."
                 )
             self._hot = True
-            self._integral = 0.0
+            self._reset_integral()
         elif temp <= self.max_temp - SHUNT_MAX_MARGIN:
             self._hot = False
         if self._hot:
@@ -192,9 +211,10 @@ class ShuntRegulator:
                 self._close(STATUS_STUCK)
                 return self.duty
             self._stuck_until = None
-            self._integral = 0.0
+            self._reset_integral()
 
         error = self.target - temp
+        self._ramp(temp, error)
         self._integral = max(0.0, min(100.0, self._integral + self.ki * error * SHUNT_INTERVAL_SECONDS / 60.0))
         self.duty = max(0.0, min(100.0, self.kp * error + self._integral))
         self.status = STATUS_RUN
