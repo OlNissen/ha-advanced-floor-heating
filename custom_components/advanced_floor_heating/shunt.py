@@ -80,6 +80,12 @@ class ShuntRegulator:
 
     # ------------------------------------------------------------------- livscyklus
 
+    def restore(self, integral, ramping):
+        """Fortsæt, hvor reguleringen slap før genstarten, i stedet for at trappe op fra 0."""
+        self._integral = max(0.0, min(100.0, float(integral)))
+        self._ramping = bool(ramping) or self._integral <= 0.0
+        self._ramp_low = None
+
     async def async_start(self):
         # Start altid lukket (den kan have stået tændt, da HA gik ned)
         await self._async_valve(False)

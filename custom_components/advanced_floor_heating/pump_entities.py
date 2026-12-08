@@ -8,7 +8,9 @@ from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, SHUNT_TARGET_MIN, SHUNT_TARGET_MAX
+from .const import (
+    DOMAIN, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_RAMP_MAX,
+)
 from .helpers import device_info, pump_signal
 from .pump import ADVICE_UP, ADVICE_AUTO, _as_list
 
@@ -195,15 +197,38 @@ class ShuntTempSensor(_PumpEntity, SensorEntity):
 
 # ------------------------------------------------------------- shunt-regulering (tilvalg)
 
-class ShuntValveSensor(_PumpEntity, SensorEntity):
+def restore_regulator(regulator, last):
+    """Giv reguleringen dens I-led tilbage fra den sidste tilstand før genstarten."""
+    attr = last.attributes
+    try:
+        if attr.get("i_led") is not None:
+            regulator.restore(attr["i_led"], attr.get("optrapning", False))
+            return
+        # Fra før I-leddet blev gemt: regn det ud af udgangen
+        duty = float(last.state)
+        if duty > 0:
+            error = float(attr["setpunkt"]) - float(attr["fremloeb"])
+            regulator.restore(min(SHUNT_RAMP_MAX, duty - regulator.kp * error), True)
+    except (TypeError, ValueError, KeyError):
+        return
+
+
+class ShuntValveSensor(_PumpEntity, RestoreEntity, SensorEntity):
     """Hvor meget shunt-telestaten er åben, og hvad reguleringen gør."""
 
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:valve"
+    _unrecorded_attributes = frozenset({"i_led", "optrapning"})
 
     def __init__(self, entry):
         super().__init__(entry, "Shunt Ventil", "shunt_valve")
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and self._reg:
+            restore_regulator(self._reg, last)
 
     @property
     def _reg(self):
@@ -219,7 +244,7 @@ class ShuntValveSensor(_PumpEntity, SensorEntity):
         if not r:
             return {}
         return {"status": r.status, "setpunkt": r.target, "fremloeb": r.flow(), "graense": r.max_temp,
-                "telestat": r.valve}
+                "telestat": r.valve, "i_led": round(r._integral, 1), "optrapning": r._ramping}
 
 
 class ShuntTargetNumber(_PumpEntity, RestoreNumber):
