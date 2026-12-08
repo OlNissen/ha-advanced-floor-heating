@@ -10,7 +10,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, SHUNT_TARGET_MIN, SHUNT_TARGET_MAX
 from .helpers import device_info, pump_signal
-from .pump import ADVICE_UP, _as_list
+from .pump import ADVICE_UP, ADVICE_AUTO, _as_list
 
 
 class _PumpEntity:
@@ -136,7 +136,7 @@ class ValvesOpenSensor(_PumpEntity, SensorEntity):
 
 
 class ShuntAdviceSensor(_PumpEntity, SensorEntity):
-    """Råd til shuntens termostat: OK, Skru op eller Skru ned."""
+    """Råd til shuntens termostat: OK, Skru op eller Skru ned (eller at HA selv styrer den)."""
 
     _attr_icon = "mdi:tune-vertical"
     # Farvezoner og rumliste skifter tit og skal ikke fylde i databasen
@@ -150,6 +150,8 @@ class ShuntAdviceSensor(_PumpEntity, SensorEntity):
         c = self.ctrl
         if not c:
             return None
+        if c.automatic:
+            return ADVICE_AUTO
         if c.advice == ADVICE_UP and c.advice_rooms:
             return f"{c.advice} · {', '.join(c.advice_rooms)}"
         return c.advice

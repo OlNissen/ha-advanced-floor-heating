@@ -35,6 +35,7 @@ _LOGGER = logging.getLogger(__name__)
 ADVICE_OK = "OK"
 ADVICE_UP = "Skru op"
 ADVICE_DOWN = "Skru ned"
+ADVICE_AUTO = "HA styrer shunten"
 
 
 def _as_list(value):
@@ -153,10 +154,13 @@ def shunt_view(temp, minimum, advice, running):
     return result(status, color, segments, (green_from, green_to))
 
 
-def valve_view(advice, starved, regulating):
+def valve_view(advice, starved, regulating, automatic=False):
     """Farve til ventilmåleren: følger styringens råd, ikke faste procenter."""
     if not regulating:
         status, color = "Ingen rum varmer", COLOR_GREY
+    elif automatic:
+        # HA flytter selv fremløbet: der er intet, brugeren skal dreje på
+        status, color = ADVICE_AUTO + (f" · {len(starved)} mangler varme" if starved else ""), COLOR_GREEN
     elif advice == ADVICE_UP:
         status, color = "Skru op", COLOR_ORANGE
     elif advice == ADVICE_DOWN:
@@ -274,6 +278,12 @@ class PumpGroupController:
             and (getattr(o, "entity_id", None) in wanted or getattr(o, "_pump_group", None) == self.entry_id)
         ]
 
+    @property
+    def automatic(self):
+        """HA regulerer shunten og flytter selv setpunktet."""
+        regulator = getattr(self, "regulator", None)
+        return regulator is not None and regulator.follow_demand
+
     def valve_switches(self):
         """Rummenes telestat-kontakter. Rum uden telestat tæller ikke: deres kontakt kan styre shunten."""
         return [r._heater_switch for r in self.rooms() if not getattr(r, "_valve_removed", False)]
@@ -367,8 +377,9 @@ class PumpGroupController:
         rooms = self.rooms()
         minimum, deciding = minimum_supply(rooms)
         running = bool(self.demand() or self.motion_active or self._stop_at is not None)
-        shunt = shunt_view(self.supply_temp(), minimum, self.advice, running)
-        valves = valve_view(self.advice, self.advice_rooms, self.rooms_regulating)
+        advice = ADVICE_OK if self.automatic else self.advice
+        shunt = shunt_view(self.supply_temp(), minimum, advice, running)
+        valves = valve_view(self.advice, self.advice_rooms, self.rooms_regulating, self.automatic)
         return {
             "mindste_fremloeb": minimum,
             "styrende_rum": deciding,
@@ -502,8 +513,7 @@ class PumpGroupController:
             self._advice_since = now
         self.advice, self.advice_rooms, self.rooms_regulating, self.mean_output = advice, starved, tot, mean
         sent = False
-        automatic = self.regulator is not None and self.regulator.follow_demand
-        if self.advice_enabled and not automatic and advice in (ADVICE_UP, ADVICE_DOWN):
+        if self.advice_enabled and not self.automatic and advice in (ADVICE_UP, ADVICE_DOWN):
             hours = ADVICE_UP_HOURS if advice == ADVICE_UP else ADVICE_DOWN_HOURS
             held = now - self._advice_since >= hours * 3600
             cooled = self._last_notified is None or now - self._last_notified >= ADVICE_COOLDOWN_HOURS * 3600
