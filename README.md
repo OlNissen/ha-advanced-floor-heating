@@ -430,8 +430,23 @@ En føler, der hænger på en værdi **tæt på** setpunktet, opdager softwaren 
 
 Fjerner du telestaten fra gruppen, lukkes den og røres ikke mere. Kp (1,0 % pr. °C) og Ki (0,1 % pr. minut pr. °C) kan ændres i gruppens indstillinger; de er valgt roligt ud fra simulering og **ikke afprøvet på et rigtigt anlæg**.
 
-## 🧩 Ændringer i 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🚿 Rum uden telestat (fx flyttet til shunten)
 
+Tages telestaten af en kreds, står den altid åben. Slå **Telestaten er taget af** til i rummets *Konfigurer*, så regner styringen med det:
+
+- rummet **styrer ikke** længere sin kontakt, så den kan bruges til shunt-telestaten (kun ledningen flyttes),
+- rummet måler og regner videre, og dets udgang tæller stadig som **varmekald** til pumpen og shunten,
+- ingen alarmer for telestat eller fastsiddende ventil, ingen ventilmotion og ingen autotune,
+- når gulvet når maks. gulvtemperatur, kommer en alarm, og er shunt-reguleringen sat op, **lukker shunten** (åbner igen 0,5 °C under),
+- med *Shunt Følg Behov* sænkes fremløbet også, når et sådant rum er for varmt.
+
+Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv har nok eller står på *Slukket*. Bruger et rum stadig den kontakt, shunten er sat op med, rører shunt-reguleringen den ikke, og du får en besked.
+
+Når telestaten sættes tilbage, slås indstillingen bare fra igen.
+
+## 🧩 Ændringer i 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+
+- Ny (1.16.0): **rum uden telestat** (altid åben kreds), så fx badets telestat kan flyttes til shunten
 - Ny (1.15.0): valgfri **regulering af shuntens fremløb** med en telestat
 - Rettet (1.14.2): udgangen springer ikke længere mellem højt og 0 ved gulvgrænsen, og umulige temperaturer (fx -157 °C) tæller som følerfejl i stedet for at give fuld varme
 - Rettet (1.14.1): pumpens varmekald ser også på ventilernes **udgang i %**, så efterløbet ikke starter i PWM-pauserne

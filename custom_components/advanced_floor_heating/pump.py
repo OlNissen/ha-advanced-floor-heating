@@ -191,6 +191,8 @@ def room_report(rooms, starved):
             status, color = "Ved gulvgrænsen", COLOR_ORANGE
         elif r.name in starved:
             status, color = "Mangler varme", COLOR_ORANGE
+        elif getattr(r, "_valve_removed", False):
+            status, color = "Altid åben (ingen telestat)", COLOR_GREEN
         elif output <= 0:
             status, color = "Har varme nok", COLOR_GREEN
         else:
@@ -273,7 +275,8 @@ class PumpGroupController:
         ]
 
     def valve_switches(self):
-        return [r._heater_switch for r in self.rooms()]
+        """Rummenes telestat-kontakter. Rum uden telestat tæller ikke: deres kontakt kan styre shunten."""
+        return [r._heater_switch for r in self.rooms() if not getattr(r, "_valve_removed", False)]
 
     def supply_temp(self):
         """Shuntens fremløbstemperatur i °C, eller None hvis der ikke er en brugbar føler."""
@@ -323,10 +326,11 @@ class PumpGroupController:
         return state is not None and state.state == STATE_ON
 
     def _room_calls(self, room):
-        """Rummet vil have varme: udgang mindst 1 %, og telestaten kan nås."""
-        state = self.hass.states.get(room._heater_switch)
-        if state is None or state.state in ("unavailable", "unknown"):
-            return False
+        """Rummet vil have varme: udgang mindst 1 %, og telestaten kan nås (hvis det har en)."""
+        if not getattr(room, "_valve_removed", False):
+            state = self.hass.states.get(room._heater_switch)
+            if state is None or state.state in ("unavailable", "unknown"):
+                return False
         return float(getattr(room, "_pid_signal", 0.0) or 0.0) >= PUMP_MIN_OUTPUT
 
     def demand(self):

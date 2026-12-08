@@ -12,7 +12,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send, async_dispat
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.event import async_track_state_change_event
 from .const import (
-    DOMAIN, CONF_ROOM_SENSOR, CONF_FLOOR_SENSOR, CONF_HEATER_SWITCH,
+    DOMAIN, CONF_ROOM_SENSOR, CONF_FLOOR_SENSOR, CONF_HEATER_SWITCH, CONF_VALVE_REMOVED,
     CONF_WINDOW_SENSOR, CONF_MAX_FLOOR_TEMP, DEFAULT_MAX_FLOOR_TEMP,
     CONF_VALVE_EXERCISE_DAYS, DEFAULT_VALVE_EXERCISE_DAYS,
     VALVE_EXERCISE_CYCLES, VALVE_EXERCISE_PHASE_SECONDS,
@@ -110,6 +110,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         self._room_sensor = entry.data.get(CONF_ROOM_SENSOR) or None   # None: rum uden rumføler
         self._floor_sensor = entry.data[CONF_FLOOR_SENSOR]
         self._heater_switch = entry.data[CONF_HEATER_SWITCH]
+        # Telestaten er taget af (fx flyttet til shunten): kredsen står altid åben, og kontakten røres ikke
+        self._valve_removed = bool(_option(entry, CONF_VALVE_REMOVED, False))
         # Optional: binary_sensor of the window(s) in this room
         # Optional: ét eller flere vindues-/dørkontakter (binary_sensor) i rummet
         self._window_sensors = _as_list(_option(entry, CONF_WINDOW_SENSOR))
@@ -450,7 +452,7 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
 
     def _record_thermal(self, now=None):
         """Saml et målepunkt til varmemodellen - kun mens målingerne siger noget om rummet."""
-        if self._tuner is not None or self._exercise_start is not None or self.window_open:
+        if self._valve_removed or self._tuner is not None or self._exercise_start is not None or self.window_open:
             self._thermal.interrupt()
             return
         source = self._model_source()
@@ -604,8 +606,16 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         # Start the "Brain" and the "Muscle" tasks
         self._tasks = [
             self.hass.async_create_background_task(self._async_pid_loop(), name=f"PID_Brain_{self.entity_id}"),
-            self.hass.async_create_background_task(self._async_pwm_loop(), name=f"PWM_Muscle_{self.entity_id}"),
         ]
+        if self._valve_removed:
+            # Én gang: efterlad ikke udgangen tændt fra før (bruges den til shunten, tager den selv over)
+            try:
+                await self.hass.services.async_call("switch", "turn_off", {"entity_id": self._heater_switch})
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Could not turn off %s", self._heater_switch)
+        else:
+            self._tasks.append(self.hass.async_create_background_task(
+                self._async_pwm_loop(), name=f"PWM_Muscle_{self.entity_id}"))
 
     async def async_will_remove_from_hass(self):
         """Stop the loops (otherwise a reload leaves old loops fighting over the switch)."""
@@ -617,6 +627,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             self._verify_task = None
         if self._thermal_store is not None:
             await self._thermal_store.async_save(self._thermal_data())
+        if self._valve_removed:
+            return
         try:
             await self.hass.services.async_call("switch", "turn_off", {"entity_id": self._heater_switch})
         except Exception:  # noqa: BLE001 - never block unload because the switch is gone
@@ -660,6 +672,7 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             "silent_hours": self._silent_hours,
             "floor_sensor": self._floor_sensor,
             "heater_switch": self._heater_switch,
+            "valve_removed": self._valve_removed,
             "window_open": self.window_open,
             "output_frozen": self._frozen,
             "floor_limited": self._floor_limited,
@@ -725,7 +738,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
     def _record_metrics(self):
         """Gem et måle-punkt til gennemgangen - kun mens rummet regulerer helt normalt."""
         if (
-            self._attr_hvac_mode == HVACMode.OFF
+            self._valve_removed
+            or self._attr_hvac_mode == HVACMode.OFF
             or self.house_mode == MODE_OFF
             or self._tuner is not None
             or self._exercise_start is not None
@@ -752,6 +766,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         3 cyklusser, hver med 10 min åben og 10 min lukket, så termomotoren ikke sætter sig.
         Gulv-sikkerheden gælder også her.
         """
+        if self._valve_removed:
+            return False
         now = time.monotonic()
         if self._exercise_start is not None:
             floor = self._read_temp(self._floor_sensor)
@@ -912,7 +928,13 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
 
         # Telestaten: væk i en periode, eller følger ikke kommandoen
         switch = self.hass.states.get(self._heater_switch)
-        if switch is None or switch.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        if self._valve_removed:
+            self._switch_bad_since = None
+            self._failed_command = None
+            hot = self._read_temp(self._floor_sensor)
+            if hot is not None and hot >= self._max_floor_temp:
+                alarms.append("Gulvet er for varmt, og kredsen kan ikke lukkes")
+        elif switch is None or switch.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             if self._switch_bad_since is None:
                 self._switch_bad_since = now
             if now - self._switch_bad_since >= SENSOR_ALARM_MINUTES * 60:
@@ -932,7 +954,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         supply = group.supply_temp() if hasattr(group, "supply_temp") else None
         supply_low = supply is not None and supply < self.effective_floor_target + SUPPLY_MARGIN
         heating = (
-            self._pid_signal >= 90.0
+            not self._valve_removed
+            and self._pid_signal >= 90.0
             and self._exercise_start is None
             and self._tuner is None
             and floor is not None
@@ -1104,6 +1127,10 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
     async def async_start_autotune(self, target=None, output_step=30, noiseband=0.2,
                                    rule=DEFAULT_RULE, max_hours=24):
         """Start autotune. Regulerer på rum, hvis driftstilstanden bruger rummet, ellers på gulv."""
+        if self._valve_removed:
+            self._autotune_msg = "Autotune kan ikke startes: rummet har ingen telestat"
+            self._publish()
+            return
         if self._attr_hvac_mode == HVACMode.OFF:
             self._autotune_msg = "Autotune kan ikke startes: regulatoren er slukket"
             self._publish()

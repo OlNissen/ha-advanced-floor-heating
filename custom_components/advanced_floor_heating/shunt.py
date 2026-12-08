@@ -16,7 +16,7 @@ from .const import (
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
     SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP,
-    TEMP_VALID_MIN, TEMP_VALID_MAX,
+    TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
 
@@ -45,6 +45,8 @@ class ShuntRegulator:
         self.status = STATUS_OFF
         self._integral = 0.0
         self._hot = False
+        self._hot_room = None               # rum uden telestat, hvis gulv er for varmt
+        self._conflict_warned = False
         self._high_since = None             # (tid, fremløb) da den var åben uden at nå op
         self._stuck_until = None
         self._auto_since = None
@@ -113,6 +115,29 @@ class ShuntRegulator:
             return False
         return not (c.enabled and c.pump_switches and not c._pump_switches_on())
 
+    def conflict(self):
+        """Navnet på et rum, der selv styrer samme kontakt (så må shunten ikke røre den), ellers None."""
+        for room in self.hass.data.get(DOMAIN, {}).values():
+            if getattr(room, "_heater_switch", None) == self.valve and not getattr(room, "_valve_removed", False):
+                return room.name
+        return None
+
+    def open_rooms(self):
+        """Gruppens rum uden telestat: kun shunten kan begrænse varmen til dem."""
+        return [r for r in self.controller.rooms() if getattr(r, "_valve_removed", False)]
+
+    def _overheated_open_room(self):
+        for room in self.open_rooms():
+            floor = room._read_temp(room._floor_sensor)
+            if floor is None:
+                continue
+            limit = room._max_floor_temp
+            if self._hot_room == room.name:
+                limit -= OPEN_ROOM_HYSTERESIS
+            if floor >= limit:
+                return room.name
+        return None
+
     # ------------------------------------------------------------------- regulering
 
     def _close(self, status):
@@ -123,6 +148,18 @@ class ShuntRegulator:
     def step(self, now=None):
         """Ét reguleringsskridt. Returnerer udgangen i %."""
         now = time.time() if now is None else now
+        other = self.conflict()
+        if other:
+            if not self._conflict_warned:
+                self._conflict_warned = True
+                self._warn(
+                    f"Shunt-telestaten i **{self.controller.name}** bruger samme kontakt ({self.valve}) som rummet "
+                    f"**{other}**. Slå *Telestaten er taget af* til i {other}s indstillinger. Indtil da rører "
+                    f"shunt-reguleringen ikke kontakten."
+                )
+            self._close(f"Står af – kontakten styres også af {other}")
+            return self.duty
+        self._conflict_warned = False
         temp = self.flow()
         if temp is None:
             self._close(STATUS_NO_SENSOR)
@@ -139,6 +176,10 @@ class ShuntRegulator:
             self._hot = False
         if self._hot:
             self._close(STATUS_HOT)
+            return self.duty
+        self._hot_room = self._overheated_open_room()
+        if self._hot_room:
+            self._close(f"Lukket – gulvet i {self._hot_room} er for varmt")
             return self.duty
         if not self.heating():
             self._close(STATUS_OFF)            # I-leddet gemmes til næste varmekald
@@ -187,9 +228,13 @@ class ShuntRegulator:
             return False
         self._auto_since = now
         old = self.target
+        # Et rum uden telestat kan ikke selv lukke for varmen, så er det for varmt, skal fremløbet ned
+        open_too_warm = any(
+            r._attr_hvac_mode != "off" and r._current_error <= -OPEN_ROOM_HYSTERESIS for r in self.open_rooms()
+        )
         if self.controller.advice_rooms:
             self.set_target(old + SHUNT_AUTO_STEP)
-        elif self.controller.advice == ADVICE_DOWN:
+        elif open_too_warm or self.controller.advice == ADVICE_DOWN:
             lowest = minimum_supply(self.controller.rooms())[0] or SHUNT_TARGET_MIN
             if old > lowest:
                 self.set_target(max(lowest, old - SHUNT_AUTO_STEP))
@@ -236,6 +281,8 @@ class ShuntRegulator:
         await self._async_valve(False)
 
     async def _async_valve(self, on):
+        if self.conflict():
+            return
         state = self.hass.states.get(self.valve)
         if state is not None and state.state == (STATE_ON if on else STATE_OFF):
             return

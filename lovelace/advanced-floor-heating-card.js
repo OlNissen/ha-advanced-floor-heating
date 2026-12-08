@@ -356,6 +356,8 @@ class AdvancedFloorHeatingCard extends HTMLElement {
       mode = 'Sikkerhedsstop – gulv for varmt';
     } else if (/mangler|ugyldig|gammel|tavs/i.test(reg_status)) {
       mode = reg_status.replace(/\s*\(.*\)\s*$/, '');
+    } else if (attr.valve_removed) {
+      mode = 'Altid åben – ingen telestat';
     } else if (/^Kun Rum$/.test(reg_status) || /^Kun Gulv$/.test(reg_status)) {
       mode = `Regulerer kun efter ${reg_status.slice(4).toLowerCase()}`;
     } else if (/^(Rum|Gulv)( |$)/.test(reg_status)) {

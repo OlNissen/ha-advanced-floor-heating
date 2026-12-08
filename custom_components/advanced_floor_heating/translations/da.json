@@ -72,7 +72,8 @@
           "summer_stop": "Sommerstop gælder også dette rum (grænsen sættes på Masteren)",
           "humidity_sensor": "Fugtføler til advarsel om skimmelrisiko (valgfri, kræver udetemperatur på Masteren)",
           "backup_room_sensor": "Reserve-rumføler (valgfri): tager over, hvis rumføleren falder ud",
-          "silent_hours": "Alarm, hvis en trådløs batteriføler er tavs i så mange timer (ingen værdi ændret; 0 = fra)"
+          "silent_hours": "Alarm, hvis en trådløs batteriføler er tavs i så mange timer (ingen værdi ændret; 0 = fra)",
+          "valve_removed": "Telestaten er taget af (kredsen står altid åben; kontakten styres ikke af rummet)"
         }
       },
       "master_options": {
