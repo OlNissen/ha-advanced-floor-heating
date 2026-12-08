@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -40,7 +40,7 @@ class ShuntRegulator:
         self.kp = float(kp)
         self.ki = float(ki)                 # %-point pr. minut pr. grad
         self.target = DEFAULT_SHUNT_TARGET
-        self.follow_demand = False          # flyt selv setpunktet efter rummenes behov
+        self.follow_demand = True           # flyt selv setpunktet efter rummenes behov
         self.duty = 0.0
         self.status = STATUS_OFF
         self._integral = 0.0
@@ -177,8 +177,11 @@ class ShuntRegulator:
         if self._hot:
             self._close(STATUS_HOT)
             return self.duty
+        was_hot = self._hot_room
         self._hot_room = self._overheated_open_room()
         if self._hot_room:
+            if was_hot is None and self.follow_demand:
+                self.set_target(self.target - SHUNT_AUTO_STEP)     # ellers rammer den bare grænsen igen
             self._close(f"Lukket – gulvet i {self._hot_room} er for varmt")
             return self.duty
         if not self.heating():
@@ -214,8 +217,12 @@ class ShuntRegulator:
         return self.duty
 
     def adjust_target(self, now=None):
-        """Flyt setpunktet efter rummenes behov (kun når tilvalget er slået til)."""
-        from .pump import ADVICE_DOWN, minimum_supply
+        """Flyt setpunktet efter rummenes temperaturer (kan slås fra).
+
+        Op: et rum har ventilen helt åben og er stadig under målet, eller et rum uden telestat er for koldt.
+        Ned: et rum uden telestat er for varmt, eller alle ventiler har rigeligt at give af. Ellers stille.
+        """
+        from .pump import _active, minimum_supply
 
         now = time.time() if now is None else now
         if not self.follow_demand or self.status != STATUS_RUN:
@@ -228,14 +235,21 @@ class ShuntRegulator:
             return False
         self._auto_since = now
         old = self.target
-        # Et rum uden telestat kan ikke selv lukke for varmen, så er det for varmt, skal fremløbet ned
-        open_too_warm = any(
-            r._attr_hvac_mode != "off" and r._current_error <= -OPEN_ROOM_HYSTERESIS for r in self.open_rooms()
-        )
-        if self.controller.advice_rooms:
+        rooms = [r for r in self.controller.rooms() if _active(r)]
+        # Et rum uden telestat har ingen ventil at regulere med: dets temperatur flytter selv fremløbet
+        opened = [r for r in self.open_rooms() if r in rooms]
+        too_warm = [r for r in opened if r._current_error <= -OPEN_ROOM_HYSTERESIS]
+        too_cold = [
+            r for r in opened
+            if r._current_error >= OPEN_ROOM_HYSTERESIS and not r.window_open and not r._frozen
+            and (r._read_temp(r._floor_sensor) or 99.0) < r._max_floor_temp - 1.0
+        ]
+        spare = bool(rooms) and all(float(r._pid_signal) <= SHUNT_AUTO_SPARE for r in rooms)
+        if self.controller.advice_rooms or too_cold:
             self.set_target(old + SHUNT_AUTO_STEP)
-        elif open_too_warm or self.controller.advice == ADVICE_DOWN:
-            lowest = minimum_supply(self.controller.rooms())[0] or SHUNT_TARGET_MIN
+        elif too_warm or spare:
+            # Ikke lavere end det højeste gulvmål kræver (de for varme rum tæller ikke med)
+            lowest = minimum_supply([r for r in rooms if r not in too_warm])[0] or SHUNT_TARGET_MIN
             if old > lowest:
                 self.set_target(max(lowest, old - SHUNT_AUTO_STEP))
         if self.target != old:

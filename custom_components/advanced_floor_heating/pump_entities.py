@@ -306,7 +306,7 @@ class ShuntAdviceSwitch(_RestoredSwitch):
 
 
 class ShuntFollowSwitch(_RestoredSwitch):
-    """Tændt: setpunktet flyttes selv 1 °C ad gangen efter, om rummene mangler eller har rigeligt varme."""
+    """Tændt (standard): setpunktet flyttes selv 0,5 °C ad gangen efter rummenes temperaturer."""
 
     _attr_icon = "mdi:thermometer-auto"
 

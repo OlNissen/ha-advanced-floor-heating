@@ -416,7 +416,7 @@ I stedet for kun at få råd om at skrue på shunten kan styringen selv regulere
 |---|---|
 | `number.<gruppe>_shunt_setpunkt` | Ønsket fremløb (20 °C til grænsen minus 3 °C, højst 45 °C; standard 30 °C) |
 | `sensor.<gruppe>_shunt_ventil` | Hvor meget telestaten er åben, i %. Attributten `status` forklarer, hvad den gør |
-| `switch.<gruppe>_shunt_folg_behov` | Tilvalg (slået fra): flytter selv setpunktet 1 °C, højst hver 3. time: op, når et rum mangler varme, ned, når rummene har rigeligt, aldrig under det mindste fremløb gulvene kræver |
+| `switch.<gruppe>_shunt_folg_behov` | **Slået til som standard:** setpunktet følger selv rummene, 0,5 °C højst hver 6. time. Op, når et rum har ventilen helt åben og stadig er under målet (eller et rum uden telestat er for koldt). Ned, når et rum uden telestat er for varmt, eller alle ventiler er højst 45 % åbne. Aldrig ned under det højeste gulvmål + 3 °C. Slå fra for et fast fremløb |
 
 **Telestaten lukkes altid, når**
 
@@ -438,14 +438,15 @@ Tages telestaten af en kreds, står den altid åben. Slå **Telestaten er taget 
 - rummet måler og regner videre, og dets udgang tæller stadig som **varmekald** til pumpen og shunten,
 - ingen alarmer for telestat eller fastsiddende ventil, ingen ventilmotion og ingen autotune,
 - når gulvet når maks. gulvtemperatur, kommer en alarm, og er shunt-reguleringen sat op, **lukker shunten** (åbner igen 0,5 °C under),
-- med *Shunt Følg Behov* sænkes fremløbet også, når et sådant rum er for varmt.
+- med *Shunt Følg Behov* (standard) bestemmer rummets temperatur selv fremløbet begge veje: koldt rum hæver det, varmt rum sænker det (mangler et andet rum varme, går det først for), og rammes gulvgrænsen, sænkes det 0,5 °C.
 
 Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv har nok eller står på *Slukket*. Bruger et rum stadig den kontakt, shunten er sat op med, rører shunt-reguleringen den ikke, og du får en besked.
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Ændret (1.17.0): shuntens setpunkt **følger rummenes temperaturer** som standard (0,5 °C hver 6. time)
 - Ny (1.16.0): **rum uden telestat** (altid åben kreds), så fx badets telestat kan flyttes til shunten
 - Ny (1.15.0): valgfri **regulering af shuntens fremløb** med en telestat
 - Rettet (1.14.2): udgangen springer ikke længere mellem højt og 0 ved gulvgrænsen, og umulige temperaturer (fx -157 °C) tæller som følerfejl i stedet for at give fuld varme
