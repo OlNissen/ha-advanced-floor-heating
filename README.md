@@ -428,7 +428,7 @@ I stedet for kun at få råd om at skrue på shunten kan styringen selv regulere
 
 En føler, der hænger på en værdi **tæt på** setpunktet, opdager softwaren ikke. Det er endnu en grund til sikkerhedstermostaten.
 
-Fjerner du telestaten fra gruppen, lukkes den og røres ikke mere. Kp (1,0 % pr. °C) og Ki (0,1 % pr. minut pr. °C) kan ændres i gruppens indstillinger; de er valgt roligt ud fra simulering og **ikke afprøvet på et rigtigt anlæg**.
+Fjerner du telestaten fra gruppen, lukkes den og røres ikke mere. Kp (1 % pr. °C) og Ki (0,04 % pr. minut pr. °C) kan ændres i gruppens indstillinger; de er valgt roligt ud fra simulering og **ikke afprøvet på et rigtigt anlæg**.
 
 ## 🚿 Rum uden telestat (fx flyttet til shunten)
 
@@ -444,8 +444,9 @@ Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Ændret (1.20.0): shunten er **dæmpet til telestater med dødgang**: I-leddet trækkes tilbage, når telestaten åbner og efter sikringen, går hurtigere ned end op, og der lukkes helt 3 °C over målet
 - Ny (1.19.0): shunten **husker sin udgang** (I-leddet) over genstart og starter ikke forfra
 - Rettet (1.18.0): shunten **kommer i gang efter opstart** (udgangen trappes op 0,5 % i minuttet, til fremløbet reagerer; før kunne den lukke sig selv, inden telestaten nåede at åbne), og sikringen mod død føler tæller først fra 40 %
 - Rettet (1.17.1): når HA selv styrer shunten, står der **HA styrer shunten** i stedet for *Skru op/ned*

@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -161,9 +161,11 @@ class ShuntRegulator:
         self._ramp_low = temp if self._ramp_low is None else min(self._ramp_low, temp)
         if temp - self._ramp_low >= SHUNT_RAMP_RISE:
             self._ramping = False
+            self._integral = max(0.0, self._integral - SHUNT_BACKOFF)
             return
         # Loft, indtil fremløbet svarer: en hængende føler må ikke få udgangen helt op
-        self._integral = min(SHUNT_RAMP_MAX, self._integral + SHUNT_RAMP * SHUNT_INTERVAL_SECONDS / 60.0)
+        rate = SHUNT_RAMP_FAST if self._integral < SHUNT_RAMP_KNEE else SHUNT_RAMP
+        self._integral = min(SHUNT_RAMP_MAX, self._integral + rate * SHUNT_INTERVAL_SECONDS / 60.0)
 
     def _close(self, status):
         self.duty = 0.0
@@ -195,8 +197,10 @@ class ShuntRegulator:
                     f"Fremløbet i **{self.controller.name}** nåede {temp:.1f} °C (grænsen er {self.max_temp:g} °C), "
                     f"så shunt-telestaten er lukket. Tjek telestaten og shunten."
                 )
+                # Husk omtrent hvor telestaten åbner: gå et stykke under, i stedet for at begynde forfra
+                self._integral = max(0.0, self._integral - 2 * SHUNT_BACKOFF)
+                self._ramping = False
             self._hot = True
-            self._reset_integral()
         elif temp <= self.max_temp - SHUNT_MAX_MARGIN:
             self._hot = False
         if self._hot:
@@ -221,8 +225,11 @@ class ShuntRegulator:
 
         error = self.target - temp
         self._ramp(temp, error)
-        self._integral = max(0.0, min(100.0, self._integral + self.ki * error * SHUNT_INTERVAL_SECONDS / 60.0))
+        ki = self.ki * (SHUNT_DOWN_FACTOR if error < 0 else 1.0)
+        self._integral = max(0.0, min(100.0, self._integral + ki * error * SHUNT_INTERVAL_SECONDS / 60.0))
         self.duty = max(0.0, min(100.0, self.kp * error + self._integral))
+        if error <= -SHUNT_OVERSHOOT:
+            self.duty = 0.0
         self.status = STATUS_RUN
 
         # Åben i lang tid, langt under setpunktet og uden at fremløbet stiger: føleren hænger, eller
