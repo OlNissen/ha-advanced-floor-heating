@@ -73,7 +73,8 @@
           "humidity_sensor": "Fugtføler til advarsel om skimmelrisiko (valgfri, kræver udetemperatur på Masteren)",
           "backup_room_sensor": "Reserve-rumføler (valgfri): tager over, hvis rumføleren falder ud",
           "silent_hours": "Alarm, hvis en trådløs batteriføler er tavs i så mange timer (ingen værdi ændret; 0 = fra)",
-          "valve_removed": "Telestaten er taget af (kredsen står altid åben; kontakten styres ikke af rummet)"
+          "valve_removed": "Telestaten er taget af (kredsen står altid åben; kontakten styres ikke af rummet)",
+          "cascade": "Rummet styrer gulvets mål (kaskade): PID'en regulerer efter gulvet, når rumtemperaturen er med i reguleringen"
         }
       },
       "master_options": {

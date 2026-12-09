@@ -61,7 +61,6 @@ def room_card(slug, name):
                   - Kun Gulv
                   - Rum & Gulv (1 Opfyldt)
                   - Rum & Gulv (Begge Opfyldt)
-                  - Rum styrer gulv
           - type: entities
             show_header_toggle: false
             entities:

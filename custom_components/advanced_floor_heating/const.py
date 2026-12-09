@@ -6,6 +6,7 @@ DOMAIN = "advanced_floor_heating"
 CONF_ROOM_SENSOR = "room_sensor"
 CONF_FLOOR_SENSOR = "floor_sensor"
 CONF_HEATER_SWITCH = "heater_switch"
+CONF_CASCADE = "cascade"                # rummet flytter gulvets mål, og PID'en regulerer efter gulvet (standard: til)
 CONF_VALVE_REMOVED = "valve_removed"     # telestaten er taget af: kredsen står altid åben, kontakten styres ikke
 CONF_PUMP_SWITCH = "pump_switch"
 CONF_MAX_FLOOR_TEMP = "max_floor_temp"
@@ -27,7 +28,6 @@ PRESET_ROOM_ONLY = "Kun Rum"
 PRESET_FLOOR_ONLY = "Kun Gulv"
 PRESET_BOTH_1_MET = "Rum & Gulv (1 Opfyldt)"
 PRESET_BOTH_BOTH_MET = "Rum & Gulv (Begge Opfyldt)"
-PRESET_CASCADE = "Rum styrer gulv"   # rummet flytter gulvets mål; PID'en regulerer efter gulvet
 CASCADE_KP = 1.0            # gulvmålet stiger så mange grader pr. grads rumfejl
 CASCADE_TI_HOURS = 4.0      # ... og I-leddet fylder op over så mange timer (rummet er langsomt)
 

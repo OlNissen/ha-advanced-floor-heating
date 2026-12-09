@@ -5,12 +5,11 @@ PID-baseret varmestyring til **gulvvarme** (træge systemer, f.eks. IHC med term
 ## ✨ Funktioner
 
 - **Ét rum = én regulator.** Tilføj integrationen igen for hvert rum – der skal ikke kopieres kode.
-- **Rum- og gulvføler i samme regulator** med 5 driftstilstande (preset):
+- **Rum- og gulvføler i samme regulator** med 4 driftstilstande (preset):
   - `Kun Rum` – regulerer kun på rumtemperaturen
   - `Kun Gulv` – regulerer kun på gulvtemperaturen
   - `Rum & Gulv (1 Opfyldt)` – stopper, når det første mål er nået (komfort)
   - `Rum & Gulv (Begge Opfyldt)` – stopper først, når begge mål er nået
-  - `Rum styrer gulv` – rummet bestemmer, hvor varmt gulvet skal være, og PID'en regulerer efter gulvet. Se [Rum styrer gulv](#-rum-styrer-gulv-kaskade)
 - **PID med anti-windup** og **PWM-udgang** (kontakten tændes/slukkes i cyklusser).
 - **Vinduesregel (valgfri):** er vinduet åbent, **fryses udgangen**, så der ikke reguleres efter den (kolde) rumtemperatur. Se [Vinduesregel](#-vinduesregel).
 - **Master (som i IHC):** én tilstand for hele huset – `Beboet`, `Ubeboet`, `Frostsikker` eller `Slukket` – som sendes ud til alle rum. Hvert rum kan overstyre den. Se [Master](#-master-og-husets-tilstand).
@@ -431,16 +430,25 @@ En føler, der hænger på en værdi **tæt på** setpunktet, opdager softwaren 
 
 Fjerner du telestaten fra gruppen, lukkes den og røres ikke mere. Kp (1 % pr. °C) og Ki (0,04 % pr. minut pr. °C) kan ændres i gruppens indstillinger; de er valgt roligt ud fra simulering og **ikke afprøvet på et rigtigt anlæg**.
 
-## 🪜 Rum styrer gulv (kaskade)
+## 🪜 Kaskade: rummet styrer gulvets mål
 
-I de andre tilstande regulerer PID'en direkte efter én fejl, ofte rummets. Rummet er langsomt, og det kan give savtakket varme. I `Rum styrer gulv` er der to løkker:
+Rummet er langsomt, og regulerer PID'en direkte efter rumtemperaturen, giver det savtakket varme. Derfor gælder det i alle tilstande, hvor **rumtemperaturen er med i reguleringen**:
 
-- **Den hurtige (PID'en):** regulerer efter **gulvets** temperatur med de Kp/Ki/Kd og PWM-tider, rummet allerede har. De ændres ikke.
-- **Den langsomme (rummet):** vælger gulvets mål. Står rummet under sit mål, hæves gulvmålet (1 °C pr. grads rumfejl og et I-led over cirka 4 timer), og er rummet varmt nok, falder det til rummets eget mål (ingen varme).
+- **Den hurtige løkke (PID'en)** regulerer efter **gulvets** temperatur med de Kp/Ki/Kd og PWM-tider, rummet allerede har. De ændres ikke.
+- **Den langsomme løkke (rummet)** vælger gulvets mål. Står rummet under sit mål, hæves gulvmålet (1 °C pr. grads rumfejl og et I-led over cirka 4 timer), og er rummet varmt nok, falder det til rummets eget mål (ingen varme). Det kan højst nå gulvgrænsen.
 
-Gulvmålet ligger mellem **rummets mål** og **gulv-slideren** (`Gulv Setpunkt`), og aldrig over gulvgrænsen. I denne tilstand er slideren altså det **højeste gulv, rummet må bede om**, ikke et mål. Kortet viser det aktuelle gulvmål, og attributten `cascade_floor_setpoint` har det. Ved skift af tilstand og efter genstart fortsætter det der, hvor gulvet er. Vindueregel, gulvgrænse, alarmer og pumpestyring virker som i de andre tilstande. Shuntrådet regner med det aktuelle gulvmål.
+Tilstandene virker som før:
 
-Prøv den i ét rum ad gangen. Autotune regulerer her på gulvet.
+| Tilstand | Gulvmålet, PID'en regulerer efter |
+|---|---|
+| `Kun Gulv` | gulv-sliderens værdi (ingen kaskade) |
+| `Kun Rum` | det, rummet beder om |
+| `Rum & Gulv (Begge Opfyldt)` | det højeste af rummets ønske og gulv-slideren |
+| `Rum & Gulv (1 Opfyldt)` | det laveste af de to |
+
+Kortet viser det aktuelle gulvmål bag statuslinjen, og attributten `cascade_floor_setpoint` har det (tom, når kaskaden ikke bruges). I-leddet huskes over genstart; første gang fortsætter det, hvor gulvet er. Vindueregel, gulvgrænse, alarmer og pumpestyring virker som før, og shuntrådet regner med det aktuelle gulvmål. Autotune regulerer på gulvet, når kaskaden er i brug.
+
+Kaskaden er **slået til som standard**. Slå *Rummet styrer gulvets mål (kaskade)* fra i rummets *Konfigurer*, hvis et rum skal regulere direkte efter rummet som før.
 
 ## 🚿 Rum uden telestat (fx flyttet til shunten)
 
@@ -456,9 +464,9 @@ Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.22.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
-- Ny (1.22.0): tilstanden **Rum styrer gulv** (kaskade): rummet vælger gulvets mål, og PID'en regulerer efter gulvet. Ingen eksisterende rum ændres
+- Ny (1.23.0): **kaskade**: i alle tilstande, hvor rummet er med, vælger rummet gulvets mål, og PID'en regulerer efter gulvet (kan slås fra pr. rum)
 - Ændret (1.21.0): shunten **bremser tidligere**: udgangen sænkes, mens fremløbet stiger op mod setpunktet, så toppene bliver lavere
 - Ændret (1.20.0): shunten er **dæmpet til telestater med dødgang**: I-leddet trækkes tilbage, når telestaten åbner og efter sikringen, går hurtigere ned end op, og der lukkes helt 3 °C over målet
 - Ny (1.19.0): shunten **husker sin udgang** (I-leddet) over genstart og starter ikke forfra

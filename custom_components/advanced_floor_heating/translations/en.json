@@ -73,7 +73,8 @@
           "humidity_sensor": "Humidity sensor for mould risk warnings (optional, needs an outdoor temperature on the Master)",
           "backup_room_sensor": "Backup room sensor (optional): takes over if the room sensor drops out",
           "silent_hours": "Alarm if a wireless battery sensor is silent for this many hours (no value changed; 0 = off)",
-          "valve_removed": "Actuator removed (the loop is always open; the room does not control the switch)"
+          "valve_removed": "Actuator removed (the loop is always open; the room does not control the switch)",
+          "cascade": "Room sets the floor target (cascade): the PID regulates the floor whenever the room temperature takes part in the control"
         }
       },
       "master_options": {

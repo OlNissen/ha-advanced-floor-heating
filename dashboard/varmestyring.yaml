@@ -55,7 +55,6 @@ views:
                   - Kun Gulv
                   - Rum & Gulv (1 Opfyldt)
                   - Rum & Gulv (Begge Opfyldt)
-                  - Rum styrer gulv
           - type: entities
             show_header_toggle: false
             entities:
@@ -109,7 +108,6 @@ views:
                   - Kun Gulv
                   - Rum & Gulv (1 Opfyldt)
                   - Rum & Gulv (Begge Opfyldt)
-                  - Rum styrer gulv
           - type: entities
             show_header_toggle: false
             entities:
@@ -163,7 +161,6 @@ views:
                   - Kun Gulv
                   - Rum & Gulv (1 Opfyldt)
                   - Rum & Gulv (Begge Opfyldt)
-                  - Rum styrer gulv
           - type: entities
             show_header_toggle: false
             entities:

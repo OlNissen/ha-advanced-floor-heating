@@ -3,7 +3,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from .const import (
-    DOMAIN, CONF_ROOM_SENSOR, CONF_FLOOR_SENSOR, CONF_HEATER_SWITCH, CONF_VALVE_REMOVED,
+    DOMAIN, CONF_ROOM_SENSOR, CONF_FLOOR_SENSOR, CONF_HEATER_SWITCH, CONF_VALVE_REMOVED, CONF_CASCADE,
     CONF_WINDOW_SENSOR, CONF_MAX_FLOOR_TEMP, DEFAULT_MAX_FLOOR_TEMP,
     CONF_VALVE_EXERCISE_DAYS, DEFAULT_VALVE_EXERCISE_DAYS,
     CONF_ENTRY_TYPE, TYPE_ROOM, TYPE_MASTER, DEFAULT_MASTER_NAME,
@@ -240,6 +240,8 @@ class AdvancedFloorHeatingOptionsFlowHandler(config_entries.OptionsFlow):
                 vol.Required(CONF_SUMMER_APPLIES, default=True if summer is None else bool(summer)):
                     selector.BooleanSelector(),
                 vol.Required(CONF_VALVE_REMOVED, default=bool(options.get(CONF_VALVE_REMOVED, False))):
+                    selector.BooleanSelector(),
+                vol.Required(CONF_CASCADE, default=bool(options.get(CONF_CASCADE, True))):
                     selector.BooleanSelector(),
                 vol.Optional(CONF_BACKUP_SENSOR, description={"suggested_value": backup}):
                     selector.EntitySelector(

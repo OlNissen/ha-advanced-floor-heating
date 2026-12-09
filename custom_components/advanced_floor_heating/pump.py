@@ -22,7 +22,7 @@ from .const import (
     CONF_PUMP_STOP_MINUTES, DEFAULT_PUMP_STOP_MINUTES, CONF_PUMP_MOTION_DAYS, DEFAULT_PUMP_MOTION_DAYS,
     PUMP_MIN_OUTPUT, PUMP_MOTION_MINUTES, PUMP_MOTION_HOUR, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, ADVICE_COOLDOWN_HOURS,
     ADVICE_OUTPUT_HIGH, ADVICE_OUTPUT_LOW, ADVICE_SHORT, ADVICE_FLOOR_HEADROOM, ADVICE_LOW_SHARE,
-    EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, PRESET_CASCADE, MODE_OFF,
+    EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, MODE_OFF,
     SUPPLY_MARGIN, SHUNT_BAND, SHUNT_STEP, COLOR_GREEN, COLOR_ORANGE, COLOR_RED, COLOR_GREY,
 )
 from .helpers import pump_signal
@@ -75,15 +75,17 @@ def evaluate_advice(rooms):
         rs = (r.effective_room_target - ctrl) if ctrl is not None else 0.0
         fs = r.effective_floor_target - floor
         preset = r._attr_preset_mode
-        if preset == PRESET_FLOOR_ONLY:
+        casc_sp = getattr(r, "_casc_sp", None)
+        if casc_sp is not None:
+            short = casc_sp - floor      # kaskade: PID'en regulerer efter det gulvmål, rummet har bedt om
+        elif preset == PRESET_FLOOR_ONLY:
             short = fs
-        elif preset == PRESET_CASCADE:
-            short = getattr(r, "control_floor_target", r.effective_floor_target) - floor
         elif preset == PRESET_ROOM_ONLY:
             short = rs
         else:
             short = max(rs, fs)
-        headroom = floor < min(r._max_floor_temp - 1.0, r.effective_floor_target + ADVICE_FLOOR_HEADROOM)
+        base = casc_sp if casc_sp is not None else r.effective_floor_target
+        headroom = floor < min(r._max_floor_temp - 1.0, base + ADVICE_FLOOR_HEADROOM)
         if out >= ADVICE_OUTPUT_HIGH and short >= ADVICE_SHORT and headroom and not r._frozen and not r.window_open:
             starved.append(r.name)
     need = max(2, math.ceil(0.4 * tot)) if tot else 2
