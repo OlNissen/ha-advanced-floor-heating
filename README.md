@@ -435,7 +435,7 @@ Fjerner du telestaten fra gruppen, lukkes den og røres ikke mere. Kp (1 % pr. �
 Rummet er langsomt, og regulerer PID'en direkte efter rumtemperaturen, giver det savtakket varme. Derfor gælder det i alle tilstande, hvor **rumtemperaturen er med i reguleringen**:
 
 - **Den hurtige løkke (PID'en)** regulerer efter **gulvets** temperatur med de Kp/Ki/Kd og PWM-tider, rummet allerede har. De ændres ikke.
-- **Den langsomme løkke (rummet)** vælger gulvets mål. Står rummet under sit mål, hæves gulvmålet (1 °C pr. grads rumfejl og et I-led over cirka 4 timer), og er rummet varmt nok, falder det til rummets eget mål (ingen varme). Det kan højst nå gulvgrænsen.
+- **Den langsomme løkke (rummet)** vælger gulvets mål. Står rummet under sit mål, hæves gulvmålet (1,5 °C pr. grads rumfejl og et I-led over cirka 2 timer), og er rummet varmt nok, falder det til rummets eget mål (ingen varme). Det kan højst nå gulvgrænsen.
 
 Tilstandene virker som før:
 
