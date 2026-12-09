@@ -114,7 +114,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         # Telestaten er taget af (fx flyttet til shunten): kredsen står altid åben, og kontakten røres ikke
         self._valve_removed = bool(_option(entry, CONF_VALVE_REMOVED, False))
         # Rummet er langsomt: er rumtemperaturen med i reguleringen, flytter den gulvets mål, og PID'en regulerer efter gulvet
-        self._cascade_on = bool(_option(entry, CONF_CASCADE, True))
+        # Et rum uden telestat har ingen ventil, PID'en kan regulere med: dets gulv følger shuntens fremløb
+        self._cascade_on = bool(_option(entry, CONF_CASCADE, True)) and not self._valve_removed
         # Optional: binary_sensor of the window(s) in this room
         # Optional: ét eller flere vindues-/dørkontakter (binary_sensor) i rummet
         self._window_sensors = _as_list(_option(entry, CONF_WINDOW_SENSOR))
