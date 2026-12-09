@@ -22,6 +22,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         PIDSignalSensor(entry),
         RegulationStatusSensor(entry),
         RuntimeTodaySensor(entry),
+        FloorRegulationTargetSensor(entry),
     ])
 
 
@@ -144,6 +145,28 @@ class PIDSignalSensor(UpdateListenerMixin, SensorEntity):
         except Exception:
             _LOGGER.error("Could not read PID signal from climate entity")
         return 0
+
+class FloorRegulationTargetSensor(UpdateListenerMixin, SensorEntity):
+    """Den gulvtemperatur PID'en regulerer efter lige nu (kaskadens gulvmål, eller gulv-sliderens mål)."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, entry):
+        self._attr_name = f"{entry.data['name']} Gulv regulerer efter"
+        self._attr_unique_id = f"{entry.entry_id}_floor_regulation_target"
+        self._attr_device_info = device_info(entry)
+        self._entry_id = entry.entry_id
+
+    @property
+    def native_value(self):
+        climate = self.hass.data[DOMAIN].get(self._entry_id)
+        if climate is None or not climate.regulates_floor:
+            return None
+        return round(climate.control_floor_target, 2)
+
 
 class RegulationStatusSensor(UpdateListenerMixin, SensorEntity):
     """Sensor to track the current regulation status text."""

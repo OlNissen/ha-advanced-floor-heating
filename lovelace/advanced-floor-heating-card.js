@@ -504,6 +504,7 @@ class AdvancedFloorHeatingCard extends HTMLElement {
     add(temps, attr.floor_sensor, 'Gulv');
     add(temps, find(/^number\..*_rum_setpunkt$/), 'Rum setpunkt');
     add(temps, find(/^number\..*_gulv_setpunkt$/), 'Gulv setpunkt');
+    add(temps, find(/^sensor\..*_gulv_regulerer_efter$/), 'Gulv regulerer efter');
     // Ældre/andre klimastyringer uden sensor-attributter: selve klima-entiteten viser aktuel + ønsket
     if (temps.length === 0) add(temps, entityId, this.config.name || attr.friendly_name || 'Temperatur');
 

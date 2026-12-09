@@ -394,6 +394,11 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         return max(10.0, self._target_temp_floor - self._setback)
 
     @property
+    def regulates_floor(self):
+        """True, når PID'en regulerer efter gulvets temperatur (kun gulv, eller rummet via kaskaden)."""
+        return self._casc_sp is not None or self._attr_preset_mode == PRESET_FLOOR_ONLY
+
+    @property
     def control_floor_target(self):
         """Det gulvmål, der reguleres efter lige nu (med kaskade: det, rummet har bedt om)."""
         if self._casc_sp is not None:
@@ -1218,7 +1223,9 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         err_r = eff_room - curr_room
         p = CASCADE_KP * err_r
         if not self._casc_ready:
-            self._casc_i = max(0.0, min(span, (curr_floor - eff_room) - p))
+            # Blød start: hold gulvet, hvor det er - men er rummet allerede over målet, så start uden varme
+            # (ellers varmer et for varmt rum videre, til I-leddet har løbet af)
+            self._casc_i = 0.0 if err_r < 0 else max(0.0, min(span, (curr_floor - eff_room) - p))
             self._casc_ready = True
         raw = self._casc_i + p
         if not ((raw >= span and err_r > 0) or (raw <= 0 and err_r < 0)):
