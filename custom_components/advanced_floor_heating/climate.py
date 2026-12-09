@@ -16,7 +16,8 @@ from .const import (
     CONF_WINDOW_SENSOR, CONF_MAX_FLOOR_TEMP, DEFAULT_MAX_FLOOR_TEMP,
     CONF_VALVE_EXERCISE_DAYS, DEFAULT_VALVE_EXERCISE_DAYS,
     VALVE_EXERCISE_CYCLES, VALVE_EXERCISE_PHASE_SECONDS,
-    PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, PRESET_BOTH_1_MET, PRESET_BOTH_BOTH_MET,
+    PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, PRESET_BOTH_1_MET, PRESET_BOTH_BOTH_MET, PRESET_CASCADE,
+    CASCADE_KP, CASCADE_TI_HOURS,
     MODE_OCCUPIED, MODE_UNOCCUPIED, MODE_FROST, MODE_OFF, MODE_FOLLOW, ROOM_MODE_OPTIONS,
     DEFAULT_UNOCCUPIED_TEMP, DEFAULT_FROST_TEMP,
     CONF_OUTDOOR_KE, CONF_STALE_HOURS, DEFAULT_STALE_HOURS, CONF_SOLAR_GAIN,
@@ -203,6 +204,10 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         self._regulation_status = "Initialiserer..."
         self._frozen = False  # True while the output is held because a window is open
         self._floor_limited = False  # True, mens PID'en regulerer efter gulvgrænsen
+        # "Rum styrer gulv": rummets I-led (grader ovenpå rummets mål) og det gulvmål, der kom ud af det
+        self._casc_i = 0.0
+        self._casc_ready = False
+        self._casc_sp = None
 
         self._p_out = 0.0
         self._i_out = 0.0
@@ -234,6 +239,7 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             PRESET_FLOOR_ONLY,
             PRESET_BOTH_1_MET,
             PRESET_BOTH_BOTH_MET,
+            PRESET_CASCADE,
         ]
         self._attr_preset_mode = PRESET_BOTH_BOTH_MET
         if self._room_sensor is None:
@@ -385,6 +391,13 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
     @property
     def effective_floor_target(self):
         return max(10.0, self._target_temp_floor - self._setback)
+
+    @property
+    def control_floor_target(self):
+        """Det gulvmål, der reguleres efter lige nu: i "Rum styrer gulv" det, rummet har bedt om."""
+        if self._attr_preset_mode == PRESET_CASCADE and self._casc_sp is not None:
+            return self._casc_sp
+        return self.effective_floor_target
 
     @property
     def alarms(self):
@@ -553,6 +566,13 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
                 if self._ki > 0:
                     self._integral_sum = self._i_out / self._ki
 
+            if last_state.attributes.get("cascade_i") is not None:
+                try:
+                    self._casc_i = float(last_state.attributes["cascade_i"])
+                    self._casc_ready = True
+                except (TypeError, ValueError):
+                    pass
+
             if "pid_e" in last_state.attributes:
                 self._current_error = float(last_state.attributes["pid_e"])
                 self._last_error = self._current_error
@@ -691,6 +711,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             "mode_override": self._mode_override,
             "effective_room_target": round(self.effective_room_target, 2),
             "effective_floor_target": round(self.effective_floor_target, 2),
+            "cascade_floor_setpoint": None if self._casc_sp is None else round(self._casc_sp, 2),
+            "cascade_i": round(self._casc_i, 3),
             "pump_group": self._pump_group,
             "pump_switch": self._pump_switch,
             "linked_rooms": self._linked_rooms,
@@ -751,7 +773,9 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         floor = self._read_temp(self._floor_sensor)
         if floor is None:
             return
-        ctrl = self._control_room_temp() if self._attr_preset_mode != PRESET_FLOOR_ONLY else floor
+        # I "Rum styrer gulv" er det gulvet, PID'en regulerer efter (rummet flytter kun gulvets mål)
+        by_floor = self._attr_preset_mode in (PRESET_FLOOR_ONLY, PRESET_CASCADE)
+        ctrl = floor if by_floor else self._control_room_temp()
         self._metrics.add(time.time(), self._current_error, ctrl, floor, self._pid_signal, self._frozen)
 
     @staticmethod
@@ -952,14 +976,14 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         # (rådet om at skrue shunten op tager sig af det) -> ingen alarm og nulstil uret
         group = self.hass.data.get(DOMAIN, {}).get(self._pump_group) if self._pump_group else None
         supply = group.supply_temp() if hasattr(group, "supply_temp") else None
-        supply_low = supply is not None and supply < self.effective_floor_target + SUPPLY_MARGIN
+        supply_low = supply is not None and supply < self.control_floor_target + SUPPLY_MARGIN
         heating = (
             not self._valve_removed
             and self._pid_signal >= 90.0
             and self._exercise_start is None
             and self._tuner is None
             and floor is not None
-            and floor < self.effective_floor_target - 1.0
+            and floor < self.control_floor_target - 1.0
             and floor < self._max_floor_temp - 1.0
             and not supply_low
         )
@@ -1140,7 +1164,7 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             self._publish()
             return
         if target is None:
-            target = "floor" if self._attr_preset_mode == PRESET_FLOOR_ONLY else "room"
+            target = "floor" if self._attr_preset_mode in (PRESET_FLOOR_ONLY, PRESET_CASCADE) else "room"
         pv = self._control_room_temp() if target == "room" else self._read_temp(self._floor_sensor)
         if pv is None:
             self._autotune_msg = "Autotune kan ikke startes: føler mangler"
@@ -1180,6 +1204,28 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         options = {**self._entry.options, "kp": r["kp"], "ki": r["ki"], "kd": r["kd"]}
         self.hass.config_entries.async_update_entry(self._entry, options=options)
 
+    def _cascade_step(self, curr_room, curr_floor):
+        """"Rum styrer gulv": en langsom løkke på rummet vælger gulvets mål, og PID'en regulerer efter gulvet.
+
+        Gulvmålet ligger mellem rummets mål (ingen varme) og gulv-sliderens værdi (højeste gulv, rummet må
+        bede om), og aldrig over gulvgrænsen. Fra et skift eller en genstart fortsætter det, hvor gulvet er.
+        """
+        eff_room = self.effective_room_target
+        ceiling = min(self.effective_floor_target, self._max_floor_temp - FLOOR_LIMIT_MARGIN)
+        span = max(0.0, ceiling - eff_room)
+        err_r = eff_room - curr_room
+        p = CASCADE_KP * err_r
+        if not self._casc_ready:
+            self._casc_i = max(0.0, min(span, (curr_floor - eff_room) - p))
+            self._casc_ready = True
+        raw = self._casc_i + p
+        if not ((raw >= span and err_r > 0) or (raw <= 0 and err_r < 0)):
+            self._casc_i += CASCADE_KP / CASCADE_TI_HOURS * err_r * (self._pid_interval / 3600.0)
+        self._casc_i = max(0.0, min(span, self._casc_i))
+        offset = max(0.0, min(span, self._casc_i + p))
+        self._casc_sp = max(min(eff_room, ceiling), min(ceiling, eff_room + offset))
+        return self._casc_sp
+
     def _run_pid(self, curr_room, curr_floor):
         """One PID step. Updates _pid_signal and the PID terms."""
         eff_room = self.effective_room_target
@@ -1204,6 +1250,10 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         elif self._attr_preset_mode == PRESET_ROOM_ONLY:
             error = err_r
             self._regulation_status = "Kun Rum"
+        elif self._attr_preset_mode == PRESET_CASCADE and err_r is not None:
+            floor_sp = self._cascade_step(curr_room, curr_floor)
+            error = floor_sp - curr_floor
+            self._regulation_status = f"Rum styrer gulv (gulvmål {floor_sp:.1f}°)"
         else:
             error = err_f
             self._regulation_status = "Kun Gulv"
@@ -1347,6 +1397,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
     async def async_set_preset_mode(self, preset_mode):
         if preset_mode in self._attr_preset_modes:
             self._attr_preset_mode = preset_mode
+            self._casc_ready = False       # "Rum styrer gulv" begynder, hvor gulvet er
+            self._casc_sp = None
             self._metrics.reset_hunt()
             await self._async_calculate_heating_demand()
 

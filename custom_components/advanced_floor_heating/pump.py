@@ -22,7 +22,7 @@ from .const import (
     CONF_PUMP_STOP_MINUTES, DEFAULT_PUMP_STOP_MINUTES, CONF_PUMP_MOTION_DAYS, DEFAULT_PUMP_MOTION_DAYS,
     PUMP_MIN_OUTPUT, PUMP_MOTION_MINUTES, PUMP_MOTION_HOUR, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, ADVICE_COOLDOWN_HOURS,
     ADVICE_OUTPUT_HIGH, ADVICE_OUTPUT_LOW, ADVICE_SHORT, ADVICE_FLOOR_HEADROOM, ADVICE_LOW_SHARE,
-    EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, MODE_OFF,
+    EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, PRESET_CASCADE, MODE_OFF,
     SUPPLY_MARGIN, SHUNT_BAND, SHUNT_STEP, COLOR_GREEN, COLOR_ORANGE, COLOR_RED, COLOR_GREY,
 )
 from .helpers import pump_signal
@@ -77,6 +77,8 @@ def evaluate_advice(rooms):
         preset = r._attr_preset_mode
         if preset == PRESET_FLOOR_ONLY:
             short = fs
+        elif preset == PRESET_CASCADE:
+            short = getattr(r, "control_floor_target", r.effective_floor_target) - floor
         elif preset == PRESET_ROOM_ONLY:
             short = rs
         else:
@@ -103,7 +105,7 @@ def _active(room):
 
 def minimum_supply(rooms):
     """(mindste fremløb der kan varme gulvene, rummet der bestemmer det) eller (None, None)."""
-    targets = [(r.effective_floor_target, r.name) for r in rooms if _active(r)]
+    targets = [(getattr(r, "control_floor_target", r.effective_floor_target), r.name) for r in rooms if _active(r)]
     if not targets:
         return None, None
     target, name = max(targets)

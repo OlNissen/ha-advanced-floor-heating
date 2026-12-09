@@ -358,6 +358,8 @@ class AdvancedFloorHeatingCard extends HTMLElement {
       mode = reg_status.replace(/\s*\(.*\)\s*$/, '');
     } else if (attr.valve_removed) {
       mode = 'Altid åben – ingen telestat';
+    } else if (/^Rum styrer gulv/.test(reg_status)) {
+      mode = `Rum styrer gulvet · gulvmål ${num(attr.cascade_floor_setpoint).toFixed(1)}°`;
     } else if (/^Kun Rum$/.test(reg_status) || /^Kun Gulv$/.test(reg_status)) {
       mode = `Regulerer kun efter ${reg_status.slice(4).toLowerCase()}`;
     } else if (/^(Rum|Gulv)( |$)/.test(reg_status)) {
@@ -460,7 +462,8 @@ class AdvancedFloorHeatingCard extends HTMLElement {
         deciding = hasFloorSensor ? (errRoom <= errFloor ? 'room' : 'floor') : 'both';
       }
       const roomUsed = preset !== 'Kun Gulv' && !attr.output_frozen && deciding !== 'floor';
-      const floorUsed = preset !== 'Kun Rum' && deciding !== 'room';
+      // "Rum styrer gulv": gulv-knappen er kun loftet for, hvor varmt rummet må bede gulvet om at blive
+      const floorUsed = preset !== 'Kun Rum' && preset !== 'Rum styrer gulv' && deciding !== 'room';
       styleMarker(roomMk, isOff ? 'off' : (roomUsed ? 'on' : 'dim'), '#f44336');
       styleMarker(floorMk, isOff ? 'off' : (floorUsed ? 'on' : 'dim'), '#ff9800');
     } else {
