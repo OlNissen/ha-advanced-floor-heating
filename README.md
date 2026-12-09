@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Advanced Floor Heating" width="140"></p>
+
 # Advanced Floor Heating til Home Assistant ♨️
 
 PID-baseret varmestyring til **gulvvarme** (træge systemer, f.eks. IHC med termomotorer/telestater). Hvert rum får sin egen regulator, der styrer efter **rumtemperatur og/eller gulvtemperatur**, så gulvet aldrig bliver for varmt.
@@ -464,8 +466,10 @@ Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Ny (1.25.0): logo og ikon til appen (vises i Home Assistant fra 2026.3 under Enheder og tjenester; tegnes af `tools/lav_logo.py`)
+- Ændret (1.25.0): shuntens setpunkt følger et rum uden telestat (fx et bad flyttet over på shunten) hurtigere: et skridt på 0,5 °C hver 2. time i stedet for hver 6. time
 - Rettet (1.24.1): rum uden telestat bruger ikke kaskaden (der er ingen ventil at regulere med); shuntens fremløb styrer dem som før
 - Ny (1.24.0): sensoren **Gulv regulerer efter** (vises i grafen): den gulvtemperatur PID'en regulerer efter lige nu
 - Rettet (1.24.0): kaskaden starter uden varme, hvis rummet allerede er over målet ved en genstart

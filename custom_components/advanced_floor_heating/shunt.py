@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_OPEN_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -284,9 +284,6 @@ class ShuntRegulator:
         if self._auto_since is None:
             self._auto_since = now
             return False
-        if now - self._auto_since < SHUNT_AUTO_HOURS * 3600:
-            return False
-        self._auto_since = now
         old = self.target
         rooms = [r for r in self.controller.rooms() if _active(r)]
         # Et rum uden telestat har ingen ventil at regulere med: dets temperatur flytter selv fremløbet
@@ -297,6 +294,11 @@ class ShuntRegulator:
             if r._current_error >= OPEN_ROOM_HYSTERESIS and not r.window_open and not r._frozen
             and (r._read_temp(r._floor_sensor) or 99.0) < r._max_floor_temp - 1.0
         ]
+        # Et rum uden telestat har fremløbet som eneste styring: følg det hurtigere end de øvrige rum
+        hours = SHUNT_AUTO_OPEN_HOURS if (too_warm or too_cold) else SHUNT_AUTO_HOURS
+        if now - self._auto_since < hours * 3600:
+            return False
+        self._auto_since = now
         spare = bool(rooms) and all(float(r._pid_signal) <= SHUNT_AUTO_SPARE for r in rooms)
         if self.controller.advice_rooms or too_cold:
             self.set_target(old + SHUNT_AUTO_STEP)

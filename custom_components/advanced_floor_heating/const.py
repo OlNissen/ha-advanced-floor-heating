@@ -208,6 +208,7 @@ SHUNT_BRAKE_BELOW = 3.0      # ... først så tæt på setpunktet (opstart fra k
 SHUNT_STUCK_RISE = 1.0
 SHUNT_RETRY_MINUTES = 60
 SHUNT_AUTO_HOURS = 6         # "følg behov": højst et skridt så ofte
+SHUNT_AUTO_OPEN_HOURS = 2    # ... men et rum uden telestat (fremløbet er dets eneste styring) følges hurtigere
 SHUNT_AUTO_SPARE = 45.0      # alle ventiler højst så meget åbne: fremløbet kan sænkes
 SHUNT_AUTO_STEP = 0.5        # små, sjældne skridt: større giver savtakkede gulve
 OPEN_ROOM_HYSTERESIS = 0.5   # rum uden telestat: shunten åbner igen, når gulvet er så meget under maks.
