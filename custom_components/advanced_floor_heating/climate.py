@@ -567,9 +567,10 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
                 if self._ki > 0:
                     self._integral_sum = self._i_out / self._ki
 
-            if last_state.attributes.get("cascade_i") is not None:
+            # (Ikke den gamle nøgle "cascade_i": den kunne stå som 0 hos rum, der ikke brugte kaskaden)
+            if last_state.attributes.get("cascade_offset") is not None:
                 try:
-                    self._casc_i = float(last_state.attributes["cascade_i"])
+                    self._casc_i = float(last_state.attributes["cascade_offset"])
                     self._casc_ready = True
                 except (TypeError, ValueError):
                     pass
@@ -713,7 +714,7 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             "effective_room_target": round(self.effective_room_target, 2),
             "effective_floor_target": round(self.effective_floor_target, 2),
             "cascade_floor_setpoint": None if self._casc_sp is None else round(self._casc_sp, 2),
-            "cascade_i": round(self._casc_i, 3),
+            "cascade_offset": round(self._casc_i, 3) if self._casc_ready else None,
             "pump_group": self._pump_group,
             "pump_switch": self._pump_switch,
             "linked_rooms": self._linked_rooms,
