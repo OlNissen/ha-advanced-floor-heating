@@ -382,6 +382,9 @@ class AdvancedFloorHeatingCard extends HTMLElement {
       mode = `${house} ${eff}°` + (mode ? ` · ${mode.charAt(0).toLowerCase()}${mode.slice(1)}` : '');
     }
     if (attr.using_backup) mode = 'Reserveføler i brug' + (mode ? ` · ${mode.charAt(0).toLowerCase()}${mode.slice(1)}` : '');
+    if (attr.room_sensor_disturbed) {
+      mode = `Hurtig stigning på rumføler: ${num(attr.room_sensor_ignored).toFixed(1)}° ignoreres`;
+    }
     // Alarm: stille advarsel i samme linje
     const alarmText = (attr.alarm && Array.isArray(attr.alarms) && attr.alarms.length) ? `⚠ ${attr.alarms[0]}` : '';
     if (alarmText) mode = alarmText;

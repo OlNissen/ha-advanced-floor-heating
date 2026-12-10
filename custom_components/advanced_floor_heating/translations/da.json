@@ -74,7 +74,8 @@
           "backup_room_sensor": "Reserve-rumføler (valgfri): tager over, hvis rumføleren falder ud",
           "silent_hours": "Alarm, hvis en trådløs batteriføler er tavs i så mange timer (ingen værdi ændret; 0 = fra)",
           "valve_removed": "Telestaten er taget af (kredsen står altid åben; kontakten styres ikke af rummet)",
-          "cascade": "Rummet styrer gulvets mål (kaskade): PID'en regulerer efter gulvet, når rumtemperaturen er med i reguleringen"
+          "cascade": "Rummet styrer gulvets mål (kaskade): PID'en regulerer efter gulvet, når rumtemperaturen er med i reguleringen",
+          "spike_guard": "Se bort fra hurtige stigninger på rumføleren (sol på føleren, TV foran den): 0,4 °C på en halv time holdes ude af reguleringen, højst 6 timer"
         }
       },
       "master_options": {

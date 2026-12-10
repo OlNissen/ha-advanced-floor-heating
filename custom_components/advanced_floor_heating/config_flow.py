@@ -3,7 +3,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from .const import (
-    DOMAIN, CONF_ROOM_SENSOR, CONF_FLOOR_SENSOR, CONF_HEATER_SWITCH, CONF_VALVE_REMOVED, CONF_CASCADE,
+    DOMAIN, CONF_ROOM_SENSOR, CONF_FLOOR_SENSOR, CONF_HEATER_SWITCH, CONF_VALVE_REMOVED, CONF_CASCADE, CONF_SPIKE_GUARD,
     CONF_WINDOW_SENSOR, CONF_MAX_FLOOR_TEMP, DEFAULT_MAX_FLOOR_TEMP,
     CONF_VALVE_EXERCISE_DAYS, DEFAULT_VALVE_EXERCISE_DAYS,
     CONF_ENTRY_TYPE, TYPE_ROOM, TYPE_MASTER, DEFAULT_MASTER_NAME,
@@ -247,6 +247,8 @@ class AdvancedFloorHeatingOptionsFlowHandler(config_entries.OptionsFlow):
                     selector.EntitySelector(
                         selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
                     ),
+                vol.Required(CONF_SPIKE_GUARD, default=bool(options.get(CONF_SPIKE_GUARD, False))):
+                    selector.BooleanSelector(),
                 vol.Optional(CONF_HUMIDITY_SENSOR, description={"suggested_value": humidity}):
                     selector.EntitySelector(
                         selector.EntitySelectorConfig(domain="sensor", device_class="humidity")

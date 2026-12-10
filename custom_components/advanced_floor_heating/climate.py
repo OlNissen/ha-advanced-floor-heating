@@ -17,6 +17,7 @@ from .const import (
     CONF_VALVE_EXERCISE_DAYS, DEFAULT_VALVE_EXERCISE_DAYS,
     VALVE_EXERCISE_CYCLES, VALVE_EXERCISE_PHASE_SECONDS,
     PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, PRESET_BOTH_1_MET, PRESET_BOTH_BOTH_MET, CONF_CASCADE,
+    CONF_SPIKE_GUARD,
     CASCADE_KP, CASCADE_TI_HOURS,
     MODE_OCCUPIED, MODE_UNOCCUPIED, MODE_FROST, MODE_OFF, MODE_FOLLOW, ROOM_MODE_OPTIONS,
     DEFAULT_UNOCCUPIED_TEMP, DEFAULT_FROST_TEMP,
@@ -33,6 +34,7 @@ from .health import (
     battery_low, surface_humidity, MoldWatch,
 )
 from .thermal import ThermalModel
+from .disturbance import SpikeGuard
 from .helpers import device_info, update_signal, MASTER_SIGNAL, ALARM_SIGNAL
 from .master import get_master
 from .review import RoomMetrics
@@ -184,6 +186,8 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         self._device_cache = {}    # føler -> (hvornår slået op, entiteter, har batteri)
         # Reserve-rumføler (giver kun mening, når rummet har en rumføler)
         self._backup_sensor = (_option(entry, CONF_BACKUP_SENSOR) or None) if self._room_sensor else None
+        # Værn mod sol og TV på rumføleren: hurtige hop holdes ude af reguleringen
+        self._guard = SpikeGuard() if self._room_sensor and _option(entry, CONF_SPIKE_GUARD, False) else None
         self._mold = MoldWatch()
         self._thermal = ThermalModel()
         self._thermal_source = None    # "rum" eller "gulv": hvad modellen er lært på
@@ -318,6 +322,17 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             value = self._read_temp(self._backup_sensor)
         return value
 
+    def _trusted_room_temp(self):
+        """Rummets temperatur til regulering: den egne, men uden hurtige hop fra sol, TV o.l."""
+        if self._guard is None:
+            return self._own_room_temp()
+        value = self._read_temp(self._room_sensor)
+        if value is None:
+            self._guard.reset()
+            return self._own_room_temp()
+        backup = self._read_temp(self._backup_sensor) if self._backup_sensor else None
+        return self._guard.update(time.monotonic(), value, backup)
+
     @property
     def using_backup(self):
         return bool(
@@ -331,11 +346,11 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
         Mangler en føler, bruges de øvrige. None hvis ingen føler er til rådighed.
         """
         pairs = []
-        own = self._own_room_temp()
+        own = self._trusted_room_temp()
         if own is not None:
             pairs.append((self._link_weight, own))
         for other in self._linked_entities():
-            value = other._own_room_temp()
+            value = other._trusted_room_temp()
             if value is not None:
                 pairs.append((other._link_weight, value))
         if not pairs:
@@ -696,6 +711,9 @@ class AdvancedFloorHeatingEntity(ClimateEntity, RestoreEntity):
             "has_room_sensor": self._room_sensor is not None,
             "backup_room_sensor": self._backup_sensor,
             "using_backup": self.using_backup,
+            "spike_guard": self._guard is not None,
+            "room_sensor_disturbed": self._guard is not None and self._guard.active,
+            "room_sensor_ignored": round(self._guard.ignored, 2) if self._guard is not None else 0.0,
             "room_sensor_problem": None if self._room_sensor is None else self._sensor_problem(self._room_sensor),
             "silent_hours": self._silent_hours,
             "floor_sensor": self._floor_sensor,

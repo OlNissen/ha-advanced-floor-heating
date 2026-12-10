@@ -114,6 +114,14 @@ DEFAULT_SILENT_HOURS = 12.0
 # Reserve-rumfoeler: tager over, naar den almindelige rumfoeler mangler
 CONF_BACKUP_SENSOR = "backup_room_sensor"
 
+# Vaern mod hurtige stigninger paa rumfoeleren (sol paa foeleren, TV foran den)
+CONF_SPIKE_GUARD = "spike_guard"
+SPIKE_RISE = 0.4            # saa mange grader ...
+SPIKE_WINDOW_MIN = 30       # ... inden for saa mange minutter er et hop
+SPIKE_HISTORY_HOURS = 3     # niveauet foer hoppet maa ikke ligge under snittet saa langt tilbage
+SPIKE_RELEASE = 0.15        # foeleren stoles paa igen, naar den er saa taet paa vaerdien fra foer
+SPIKE_MAX_HOURS = 6         # og senest efter saa mange timer
+
 # Skimmelrisiko (kraever en fugtfoeler valgt paa rummet)
 CONF_HUMIDITY_SENSOR = "humidity_sensor"
 MOLD_FRSI = 0.7               # DIN 4108-2: temperaturfaktor for den koldeste vaeg
