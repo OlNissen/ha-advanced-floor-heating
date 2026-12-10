@@ -464,14 +464,15 @@ Tages telestaten af en kreds, står den altid åben. Slå **Telestaten er taget 
 - rummet måler og regner videre, og dets udgang tæller stadig som **varmekald** til pumpen og shunten,
 - ingen alarmer for telestat eller fastsiddende ventil, ingen ventilmotion og ingen autotune,
 - når gulvet når maks. gulvtemperatur, kommer en alarm, og er shunt-reguleringen sat op, **lukker shunten** (åbner igen 0,5 °C under),
-- med *Shunt Følg Behov* (standard) bestemmer rummets temperatur selv fremløbet begge veje: koldt rum hæver det, varmt rum sænker det (mangler et andet rum varme, går det først for), og rammes gulvgrænsen, sænkes det 0,5 °C.
+- med *Shunt Følg Behov* (standard) bestemmer rummets temperatur selv fremløbet begge veje: koldt rum hæver det, varmt rum sænker det (mangler et andet rum varme, går det først for), og rammes gulvgrænsen, sænkes det 0,5 °C. Står rummet på *Begge Opfyldt* eller *Kun Gulv*, skal gulvindstillingen holdes: setpunktet går aldrig under gulvmålet + 3 °C, også selv om rummet er for varmt.
 
 Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv har nok eller står på *Slukket*. Bruger et rum stadig den kontakt, shunten er sat op med, rører shunt-reguleringen den ikke, og du får en besked.
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.26.2, 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Rettet (1.26.2): i *Begge Opfyldt* og *Kun Gulv* sænker shunten ikke længere under det, gulvindstillingen i et rum uden telestat kræver; måleren viser ikke "for koldt", mens fremløbet blot svinger om setpunktet
 - Ændret (1.26.1): under et hop følger værdien reserveføleren både op og ned (før kun op)
 - Ny (1.26.0): tilvalg pr. rum, der ser bort fra hurtige stigninger på rumføleren (sol eller TV på føleren)
 - Ny (1.25.0): logo og ikon til appen (vises i Home Assistant fra 2026.3 under Enheder og tjenester; tegnes af `tools/lav_logo.py`)
