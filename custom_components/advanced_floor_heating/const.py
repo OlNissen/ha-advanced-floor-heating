@@ -220,6 +220,7 @@ SHUNT_AUTO_OPEN_HOURS = 2    # ... men et rum uden telestat (fremløbet er dets 
 SHUNT_AUTO_SPARE = 45.0      # alle ventiler højst så meget åbne: fremløbet kan sænkes
 SHUNT_AUTO_STEP = 0.5        # små, sjældne skridt: større giver savtakkede gulve
 SHUNT_VIEW_SLACK = 1.5       # naar HA styrer shunten, svinger fremloebet om setpunktet: saa meget under er stadig i orden
+SHUNT_OPEN_BAND = 0.2        # rum uden telestat styrer shunten: saa langt fra maalet flyttes setpunktet
 OPEN_ROOM_HYSTERESIS = 0.5   # rum uden telestat: shunten åbner igen, når gulvet er så meget under maks.
 ADVICE_UP_HOURS = 3                         # "Skru op" skal have holdt saa laenge foer der gives besked
 ADVICE_DOWN_HOURS = 6

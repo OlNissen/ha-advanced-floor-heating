@@ -22,9 +22,9 @@ from .const import (
     CONF_PUMP_STOP_MINUTES, DEFAULT_PUMP_STOP_MINUTES, CONF_PUMP_MOTION_DAYS, DEFAULT_PUMP_MOTION_DAYS,
     PUMP_MIN_OUTPUT, PUMP_MOTION_MINUTES, PUMP_MOTION_HOUR, ADVICE_UP_HOURS, ADVICE_DOWN_HOURS, ADVICE_COOLDOWN_HOURS,
     ADVICE_OUTPUT_HIGH, ADVICE_OUTPUT_LOW, ADVICE_SHORT, ADVICE_FLOOR_HEADROOM, ADVICE_LOW_SHARE,
-    EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, PRESET_BOTH_BOTH_MET, MODE_OFF,
+    EVENT_SHUNT_ADVICE, PRESET_ROOM_ONLY, PRESET_FLOOR_ONLY, MODE_OFF,
     SUPPLY_MARGIN, SHUNT_BAND, SHUNT_STEP, COLOR_GREEN, COLOR_ORANGE, COLOR_RED, COLOR_GREY,
-    OPEN_ROOM_HYSTERESIS, SHUNT_VIEW_SLACK,
+    SHUNT_VIEW_SLACK,
 )
 from .helpers import pump_signal
 from .master import get_master
@@ -113,20 +113,6 @@ def minimum_supply(rooms):
         return None, None
     target, name = max(targets)
     return round(target + SUPPLY_MARGIN, 1), name
-
-
-def floor_required(room):
-    """Tilstande, hvor rummets gulvindstilling selv skal være opfyldt."""
-    return room._attr_preset_mode in (PRESET_BOTH_BOTH_MET, PRESET_FLOOR_ONLY)
-
-
-def supply_rooms(rooms, opened):
-    """Rummene, der sætter fremløbets nedre grænse.
-
-    Et rum uden telestat, der er for varmt, tæller kun ikke med, når tilstanden ikke kræver gulvmålet.
-    """
-    return [r for r in rooms
-            if r not in opened or floor_required(r) or r._current_error > -OPEN_ROOM_HYSTERESIS]
 
 
 def shunt_view(temp, minimum, advice, running):
@@ -394,8 +380,11 @@ class PumpGroupController:
     def views(self):
         """Alt, hvad dashboardets målere skal bruge."""
         rooms = self.rooms()
-        opened = self.regulator.open_rooms() if self.automatic else []
-        minimum, deciding = minimum_supply(supply_rooms(rooms, opened))
+        minimum, deciding = minimum_supply(rooms)
+        # Styrer et rum uden telestat shunten, er det dets setpunkt, fremløbet skal holdes op imod
+        opened = [r for r in self.regulator.open_rooms() if _active(r)] if self.automatic else []
+        if opened:
+            minimum, deciding = self.regulator.target, ", ".join(r.name for r in opened)
         running = bool(self.demand() or self.motion_active or self._stop_at is not None)
         advice = ADVICE_OK if self.automatic else self.advice
         floor_of_green = minimum

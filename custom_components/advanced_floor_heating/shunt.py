@@ -16,7 +16,7 @@ from .const import (
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
     SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_OPEN_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
-    TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
+    TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, SHUNT_OPEN_BAND, DOMAIN,
 )
 from .notify import notify
 
@@ -275,34 +275,24 @@ class ShuntRegulator:
         Op: et rum har ventilen helt åben og er stadig under målet, eller et rum uden telestat er for koldt.
         Ned: et rum uden telestat er for varmt, eller alle ventiler har rigeligt at give af. Ellers stille.
         """
-        from .pump import _active, floor_required, minimum_supply, supply_rooms
+        from .pump import _active, minimum_supply
 
         now = time.time() if now is None else now
         if not self.follow_demand or self.status != STATUS_RUN:
             self._auto_since = None
             return False
-        old = self.target
-        rooms = [r for r in self.controller.rooms() if _active(r)]
-        # Et rum uden telestat har ingen ventil at regulere med: dets temperatur flytter selv fremløbet
-        opened = [r for r in self.open_rooms() if r in rooms]
-        # Kræver indstillingen dér gulvmålet (Begge Opfyldt, Kun Gulv), må setpunktet ikke ligge under,
-        # hvad gulvet kræver. Det rettes straks (ikke tæt på gulvgrænsen, hvor setpunktet sænkes).
-        required = minimum_supply([
-            r for r in opened
-            if floor_required(r) and (r._read_temp(r._floor_sensor) or 99.0) < r._max_floor_temp - 1.0
-        ])[0]
-        if required is not None and old < min(required, self.target_limit):
-            self._auto_since = now
-            self.set_target(required)
-            _LOGGER.info("%s: shunt-setpunkt %s -> %s °C (gulvmål uden telestat)", self.controller.name, old, self.target)
-            return True
         if self._auto_since is None:
             self._auto_since = now
             return False
-        too_warm = [r for r in opened if r._current_error <= -OPEN_ROOM_HYSTERESIS]
+        old = self.target
+        rooms = [r for r in self.controller.rooms() if _active(r)]
+        # Et rum uden telestat har ingen ventil at regulere med: det styrer selv shunten, efter sin indstilling.
+        # _current_error er allerede tilstandens fejl (Begge Opfyldt: det største behov af rum og gulv).
+        opened = [r for r in self.open_rooms() if r in rooms]
+        too_warm = [r for r in opened if round(r._current_error, 2) <= -SHUNT_OPEN_BAND]
         too_cold = [
             r for r in opened
-            if r._current_error >= OPEN_ROOM_HYSTERESIS and not r.window_open and not r._frozen
+            if round(r._current_error, 2) >= SHUNT_OPEN_BAND and not r.window_open and not r._frozen
             and (r._read_temp(r._floor_sensor) or 99.0) < r._max_floor_temp - 1.0
         ]
         # Et rum uden telestat har fremløbet som eneste styring: følg det hurtigere end de øvrige rum
@@ -310,12 +300,13 @@ class ShuntRegulator:
         if now - self._auto_since < hours * 3600:
             return False
         self._auto_since = now
-        spare = bool(rooms) and all(float(r._pid_signal) <= SHUNT_AUTO_SPARE for r in rooms)
+        # Med et rum uden telestat flytter kun det (og rum der mangler varme) setpunktet
+        spare = not opened and bool(rooms) and all(float(r._pid_signal) <= SHUNT_AUTO_SPARE for r in rooms)
         if self.controller.advice_rooms or too_cold:
             self.set_target(old + SHUNT_AUTO_STEP)
         elif too_warm or spare:
-            # Ikke lavere end det højeste gulvmål kræver
-            lowest = minimum_supply(supply_rooms(rooms, opened))[0] or SHUNT_TARGET_MIN
+            # Ikke lavere end de øvrige rums gulvmål kræver (rummet uden telestat styres af sine egne målinger)
+            lowest = minimum_supply([r for r in rooms if r not in opened])[0] or SHUNT_TARGET_MIN
             if old > lowest:
                 self.set_target(max(lowest, old - SHUNT_AUTO_STEP))
         if self.target != old:
