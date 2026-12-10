@@ -15,8 +15,8 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_OPEN_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE,
-    TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, SHUNT_OPEN_BAND, DOMAIN,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_OPEN_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE, SHUNT_PID_SPAN,
+    TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
 
@@ -54,6 +54,7 @@ class ShuntRegulator:
         self._high_since = None             # (tid, fremløb) da den var åben uden at nå op
         self._stuck_until = None
         self._auto_since = None
+        self._boost = 0.0                   # tillæg til PID-setpunktet, når et andet rum mangler varme
         self._unsubs = []
         self._off_unsub = None
 
@@ -270,48 +271,85 @@ class ShuntRegulator:
         return self.duty
 
     def adjust_target(self, now=None):
-        """Flyt setpunktet efter rummenes temperaturer (kan slås fra).
+        """Flyt setpunktet efter rummenes behov (kan slås fra).
 
-        Op: et rum har ventilen helt åben og er stadig under målet, eller et rum uden telestat er for koldt.
-        Ned: et rum uden telestat er for varmt, eller alle ventiler har rigeligt at give af. Ellers stille.
+        Har gruppen et rum uden telestat, styrer det rums PID setpunktet direkte (se _follow_open_rooms).
+        Ellers: op, når et rum har ventilen helt åben og er stadig under målet; ned, når alle ventiler har
+        rigeligt at give af. Ellers stille.
         """
         from .pump import _active, minimum_supply
 
         now = time.time() if now is None else now
-        if not self.follow_demand or self.status != STATUS_RUN:
+        if not self.follow_demand:
+            self._auto_since = None
+            self._boost = 0.0
+            return False
+        rooms = [r for r in self.controller.rooms() if _active(r)]
+        opened = [r for r in self.open_rooms() if r in rooms]
+        if opened:
+            return self._follow_open_rooms(opened, rooms, now)
+        self._boost = 0.0
+        if self.status != STATUS_RUN:
             self._auto_since = None
             return False
         if self._auto_since is None:
             self._auto_since = now
             return False
-        old = self.target
-        rooms = [r for r in self.controller.rooms() if _active(r)]
-        # Et rum uden telestat har ingen ventil at regulere med: det styrer selv shunten, efter sin indstilling.
-        # _current_error er allerede tilstandens fejl (Begge Opfyldt: det største behov af rum og gulv).
-        opened = [r for r in self.open_rooms() if r in rooms]
-        too_warm = [r for r in opened if round(r._current_error, 2) <= -SHUNT_OPEN_BAND]
-        too_cold = [
-            r for r in opened
-            if round(r._current_error, 2) >= SHUNT_OPEN_BAND and not r.window_open and not r._frozen
-            and (r._read_temp(r._floor_sensor) or 99.0) < r._max_floor_temp - 1.0
-        ]
-        # Et rum uden telestat har fremløbet som eneste styring: følg det hurtigere end de øvrige rum
-        hours = SHUNT_AUTO_OPEN_HOURS if (too_warm or too_cold) else SHUNT_AUTO_HOURS
-        if now - self._auto_since < hours * 3600:
+        if now - self._auto_since < SHUNT_AUTO_HOURS * 3600:
             return False
         self._auto_since = now
-        # Med et rum uden telestat flytter kun det (og rum der mangler varme) setpunktet
-        spare = not opened and bool(rooms) and all(float(r._pid_signal) <= SHUNT_AUTO_SPARE for r in rooms)
-        if self.controller.advice_rooms or too_cold:
+        old = self.target
+        spare = bool(rooms) and all(float(r._pid_signal) <= SHUNT_AUTO_SPARE for r in rooms)
+        if self.controller.advice_rooms:
             self.set_target(old + SHUNT_AUTO_STEP)
-        elif too_warm or spare:
-            # Ikke lavere end de øvrige rums gulvmål kræver (rummet uden telestat styres af sine egne målinger)
-            lowest = minimum_supply([r for r in rooms if r not in opened])[0] or SHUNT_TARGET_MIN
+        elif spare:
+            # Ikke lavere end det højeste gulvmål kræver
+            lowest = minimum_supply(rooms)[0] or SHUNT_TARGET_MIN
             if old > lowest:
                 self.set_target(max(lowest, old - SHUNT_AUTO_STEP))
         if self.target != old:
             _LOGGER.info("%s: shunt-setpunkt %s -> %s °C (efter behov)", self.controller.name, old, self.target)
         return self.target != old
+
+    def _follow_open_rooms(self, opened, rooms, now):
+        """Et rum uden telestat har ingen ventil: dets PID sætter i stedet shuntens setpunkt.
+
+        0 % er det, de øvrige rums gulve kræver, 100 % er SHUNT_PID_SPAN grader højere. Mangler et af de
+        øvrige rum varme, lægges der et halvt skridt oveni ad gangen, og det tages af igen bagefter.
+        """
+        from .pump import minimum_supply
+
+        # Lige efter en genstart har PID'en ikke regnet endnu, og uden føler er udgangen 0: behold setpunktet
+        ready = [
+            r for r in opened
+            if r._read_temp(r._floor_sensor) is not None
+            and not any(word in (r._regulation_status or "") for word in ("Initialiserer", "mangler"))
+        ]
+        if not ready:
+            return False
+        others = [r for r in rooms if r not in opened]
+        low = minimum_supply(others)[0] or max(r.effective_floor_target for r in opened)
+        high = max(low, min(low + SHUNT_PID_SPAN, self.target_limit))
+
+        names = {r.name for r in opened}
+        starved = [n for n in self.controller.advice_rooms if n not in names]
+        if not starved and not self._boost:
+            self._auto_since = None
+        elif self._auto_since is None:
+            self._auto_since = now
+        elif now - self._auto_since >= SHUNT_AUTO_OPEN_HOURS * 3600:
+            self._auto_since = now
+            step = SHUNT_AUTO_STEP if starved else -SHUNT_AUTO_STEP
+            self._boost = max(0.0, min(SHUNT_PID_SPAN, self._boost + step))
+
+        output = max(0.0, min(100.0, max(float(r._pid_signal) for r in ready)))
+        target = round(low + (high - low) * output / 100.0 + self._boost, 1)
+        target = max(SHUNT_TARGET_MIN, min(self.target_limit, target))
+        if abs(target - self.target) < 0.05:
+            return False
+        _LOGGER.debug("%s: shunt-setpunkt %s -> %s °C (PID %.0f %%)", self.controller.name, self.target, target, output)
+        self.set_target(target)
+        return True
 
     def _warn(self, message):
         notify(self.hass, f"afh_shunt_valve_{self.controller.entry_id}",
