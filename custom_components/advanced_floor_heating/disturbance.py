@@ -2,7 +2,7 @@
 
 Gulvvarme kan ikke løfte et rum flere tiendedele på en halv time, så et hurtigt hop kommer fra
 noget andet. Mens hoppet står på, regulerer rummet efter temperaturen fra før hoppet. Har rummet
-en reserveføler, følger værdien med, så meget som reserven selv stiger.
+en reserveføler, flytter værdien sig lige så meget op eller ned, som reserven gør.
 """
 from .const import (
     SPIKE_HISTORY_HOURS, SPIKE_MAX_HOURS, SPIKE_RELEASE, SPIKE_RISE, SPIKE_WINDOW_MIN,
@@ -27,14 +27,15 @@ class SpikeGuard:
     @staticmethod
     def _trusted(value, base, backup, backup_base):
         if backup is not None and backup_base is not None:
-            base += max(0.0, backup - backup_base)
+            base += backup - backup_base
         return min(value, base)
 
     def update(self, now, value, backup=None):
         """Returnér den temperatur, der skal reguleres efter. `now` er sekunder (monotont ur)."""
         if self._since is not None:
             trusted = self._trusted(value, self._base, backup, self._backup_base)
-            if value - trusted > SPIKE_RELEASE and now - self._since < SPIKE_MAX_HOURS * 3600:
+            elevated = value > self._base + SPIKE_RELEASE and value - trusted > SPIKE_RELEASE
+            if elevated and now - self._since < SPIKE_MAX_HOURS * 3600:
                 self.ignored = value - trusted
                 return trusted
             # Faldet tilbage, bekræftet af reserven, eller varet så længe, at den må være ægte

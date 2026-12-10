@@ -377,7 +377,7 @@ Har et rum to temperaturfølere (fx en IHC-føler og en Zigbee-føler), så væl
 
 ## 📺 Sol eller TV på rumføleren (tilvalg)
 
-Sidder rumføleren, så solen kan ramme den, eller tæt på et TV, kan den vise et rum, der er varmere, end det er, og så lukker varmen for tidligt. Slå **Se bort fra hurtige stigninger på rumføleren** til i rummets indstillinger. Stiger føleren 0,4 °C eller mere inden for en halv time, regulerer rummet efter temperaturen fra før stigningen. Har rummet en reserve-rumføler, følger værdien med, så meget som reserven selv stiger. Føleren stoles på igen, når den er faldet tilbage, og senest efter 6 timer. En føler, der blot retter sig efter et dyk (udluftning), regnes ikke som et hop. Temperaturen på kortet er stadig den målte; imens står der, hvor mange grader der ses bort fra.
+Sidder rumføleren, så solen kan ramme den, eller tæt på et TV, kan den vise et rum, der er varmere, end det er, og så lukker varmen for tidligt. Slå **Se bort fra hurtige stigninger på rumføleren** til i rummets indstillinger. Stiger føleren 0,4 °C eller mere inden for en halv time, regulerer rummet efter temperaturen fra før stigningen. Har rummet en reserve-rumføler, flytter værdien sig lige så meget op eller ned, som reserven gør. Føleren stoles på igen, når den er faldet tilbage, og senest efter 6 timer. En føler, der blot retter sig efter et dyk (udluftning), regnes ikke som et hop. Temperaturen på kortet er stadig den målte; imens står der, hvor mange grader der ses bort fra.
 
 ## ☀️ Sommerstop
 
@@ -470,8 +470,9 @@ Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Ændret (1.26.1): under et hop følger værdien reserveføleren både op og ned (før kun op)
 - Ny (1.26.0): tilvalg pr. rum, der ser bort fra hurtige stigninger på rumføleren (sol eller TV på føleren)
 - Ny (1.25.0): logo og ikon til appen (vises i Home Assistant fra 2026.3 under Enheder og tjenester; tegnes af `tools/lav_logo.py`)
 - Ændret (1.25.0): shuntens setpunkt følger et rum uden telestat (fx et bad flyttet over på shunten) hurtigere: et skridt på 0,5 °C hver 2. time i stedet for hver 6. time
