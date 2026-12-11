@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_OPEN_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE, SHUNT_PID_SPAN, SUPPLY_MARGIN,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_OPEN_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE, SHUNT_PID_SPAN, SUPPLY_MARGIN, SHUNT_COLD_MINUTES, SHUNT_WARM_MINUTES, SHUNT_WARM_RISE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -48,6 +48,8 @@ class ShuntRegulator:
         self._ramping = True                # trap op, til fremløbet reagerer (efter start og nulstilling)
         self._last_flow = None              # (tid, fremløb) til stigningstakten
         self._rise = 0.0                    # udglattet stigning i grader pr. minut
+        self._open_at = None                # sidst telestaten fik strøm
+        self._warm = None                   # (siden, laveste fremløb), mens en kold telestat varmer op
         self._hot = False
         self._hot_room = None               # rum uden telestat, hvis gulv er for varmt
         self._conflict_warned = False
@@ -170,6 +172,25 @@ class ShuntRegulator:
         rate = SHUNT_RAMP_FAST if self._integral < SHUNT_RAMP_KNEE else SHUNT_RAMP
         self._integral = min(SHUNT_RAMP_MAX, self._integral + rate * SHUNT_INTERVAL_SECONDS / 60.0)
 
+    def _warming(self, now, temp, error):
+        """En telestat, der har været lukket, er mange minutter om at åbne. Imens står udgangen på det
+        kendte arbejdspunkt (I-leddet), uden at der skrues højere op: ellers åbner den alt for meget, når den
+        først kommer, og fremløbet slår ud i store pigge."""
+        if self._ramping:
+            self._warm = None               # arbejdspunktet kendes ikke: optrapningen styrer
+            return False
+        if self._open_at is None or now - self._open_at >= SHUNT_COLD_MINUTES * 60:
+            self._warm = (now, temp)
+        if self._warm is None:
+            return False
+        since, low = self._warm
+        low = min(low, temp)
+        if temp - low >= SHUNT_WARM_RISE or error <= SHUNT_RAMP_ERROR or now - since >= SHUNT_WARM_MINUTES * 60:
+            self._warm = None
+            return False
+        self._warm = (since, low)
+        return True
+
     def _track_rise(self, now, temp):
         """Hvor hurtigt fremløbet stiger. Måles hele tiden, så den er frisk, når reguleringen går i gang."""
         if self._last_flow is not None:
@@ -245,12 +266,21 @@ class ShuntRegulator:
             self._reset_integral()
 
         error = self.target - temp
+        if self._warming(now, temp, error):
+            self.duty = self._integral
+            self._open_at = now
+            self._high_since = None
+            self.status = STATUS_RUN
+            return self.duty
         self._ramp(temp, error)
         ki = self.ki * (SHUNT_DOWN_FACTOR if error < 0 else 1.0)
         self._integral = max(0.0, min(100.0, self._integral + ki * error * SHUNT_INTERVAL_SECONDS / 60.0))
         self.duty = max(0.0, min(100.0, self.kp * error + self._integral - self._brake(temp)))
         if error <= -SHUNT_OVERSHOOT:
-            self.duty = 0.0
+            # Næsten lukket, men ikke kold: lukkes der helt, går der lang tid, før den kan åbne igen
+            self.duty = min(self.duty, max(0.0, self._integral - SHUNT_BACKOFF))
+        if self.duty > 0:
+            self._open_at = now
         self.status = STATUS_RUN
 
         # Åben i lang tid, langt under setpunktet og uden at fremløbet stiger: føleren hænger, eller

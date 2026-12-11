@@ -470,8 +470,9 @@ Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.27.1, 1.27.0, 1.26.3, 1.26.2, 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.28.0, 1.27.1, 1.27.0, 1.26.3, 1.26.2, 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Rettet (1.28.0): pigge i shuntens fremløb efter en pause. En telestat, der har været lukket i mindst 3 minutter, får nu kun sit kendte arbejdspunkt, til fremløbet reagerer (højst 25 minutter), og ved for højt fremløb lukkes den næsten, men ikke helt
 - Rettet (1.27.1): shuntens bund følger de øvrige rums gulvindstillinger, ikke deres kaskademål, som ellers kunne holde setpunktet højt, selv om PID'en stod på 0 %
 - Ændret (1.27.0): i en gruppe med et rum uden telestat sætter rummets PID shuntens setpunkt direkte, i stedet for trin på 0,5 °C hver 2. time
 - Rettet (1.26.3): et rum uden telestat styrer selv shuntens setpunkt efter sin indstilling og sine egne målinger; den faste nedre grænse fra 1.26.2 er fjernet, og måleren holdes op mod setpunktet
