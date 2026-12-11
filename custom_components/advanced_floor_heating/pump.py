@@ -381,10 +381,10 @@ class PumpGroupController:
         """Alt, hvad dashboardets målere skal bruge."""
         rooms = self.rooms()
         minimum, deciding = minimum_supply(rooms)
-        # Styrer et rum uden telestat shunten, er det dets setpunkt, fremløbet skal holdes op imod
+        # Sætter rummenes PID'er setpunktet (gruppen har et rum uden telestat), måles fremløbet op imod det
         opened = [r for r in self.regulator.open_rooms() if _active(r)] if self.automatic else []
         if opened:
-            minimum, deciding = self.regulator.target, ", ".join(r.name for r in opened)
+            minimum, deciding = self.regulator.target, self.regulator.leader or ", ".join(r.name for r in opened)
         running = bool(self.demand() or self.motion_active or self._stop_at is not None)
         advice = ADVICE_OK if self.automatic else self.advice
         floor_of_green = minimum

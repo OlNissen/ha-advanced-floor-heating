@@ -219,7 +219,6 @@ SHUNT_WARM_MINUTES = 25      # saa laenge holdes udgangen hoejst paa arbejdspunk
 SHUNT_WARM_RISE = 1.0        # ... og saa meget stigning viser, at den har aabnet
 SHUNT_RETRY_MINUTES = 60
 SHUNT_AUTO_HOURS = 6         # "følg behov": højst et skridt så ofte
-SHUNT_AUTO_OPEN_HOURS = 2    # ... men et rum uden telestat (fremløbet er dets eneste styring) følges hurtigere
 SHUNT_AUTO_SPARE = 45.0      # alle ventiler højst så meget åbne: fremløbet kan sænkes
 SHUNT_AUTO_STEP = 0.5        # små, sjældne skridt: større giver savtakkede gulve
 SHUNT_VIEW_SLACK = 1.5       # naar HA styrer shunten, svinger fremloebet om setpunktet: saa meget under er stadig i orden

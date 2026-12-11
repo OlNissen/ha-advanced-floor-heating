@@ -464,14 +464,15 @@ Tages telestaten af en kreds, står den altid åben. Slå **Telestaten er taget 
 - rummet måler og regner videre, og dets udgang tæller stadig som **varmekald** til pumpen og shunten,
 - ingen alarmer for telestat eller fastsiddende ventil, ingen ventilmotion og ingen autotune,
 - når gulvet når maks. gulvtemperatur, kommer en alarm, og er shunt-reguleringen sat op, **lukker shunten** (åbner igen 0,5 °C under),
-- med *Shunt Følg Behov* (standard) bestemmer rummets temperatur selv fremløbet begge veje: rummets PID sætter shuntens setpunkt direkte efter rummets indstilling: 0 % er de øvrige rums højeste gulvindstilling + 3 °C, og 100 % er 10 °C højere (dog aldrig over shuntens grænse). Mangler et andet rum varme, lægges 0,5 °C oveni hver 2. time. Setpunktet kan så ikke stilles i hånden; slå *Shunt Følg Behov* fra for det.
+- med *Shunt Følg Behov* (standard) sætter rummenes PID'er i gruppen shuntens setpunkt direkte, og det rum, der beder om mest, vinder: 0 % er de øvrige rums højeste gulvindstilling + 3 °C, og 100 % er 10 °C højere (dog aldrig over shuntens grænse). Beder et af de andre rum om meget varme, får rummet uden telestat det samme varme vand. Setpunktet kan så ikke stilles i hånden; slå *Shunt Følg Behov* fra for det.
 
 Husk, at kredsen får varme, **hver gang pumpen kører**, også når rummet selv har nok eller står på *Slukket*. Bruger et rum stadig den kontakt, shunten er sat op med, rører shunt-reguleringen den ikke, og du får en besked.
 
 Når telestaten sættes tilbage, slås indstillingen bare fra igen.
 
-## 🧩 Ændringer i 1.28.0, 1.27.1, 1.27.0, 1.26.3, 1.26.2, 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
+## 🧩 Ændringer i 1.29.0, 1.28.0, 1.27.1, 1.27.0, 1.26.3, 1.26.2, 1.26.1, 1.26.0, 1.25.0, 1.24.1, 1.24.0, 1.23.1, 1.23.0, 1.21.0, 1.20.0, 1.19.0, 1.18.0, 1.17.1, 1.17.0, 1.16.0, 1.15.0, 1.14.2, 1.14.1, 1.14.0, 1.13.0, 1.12.0, 1.11.0, 1.10.2, 1.10.1, 1.10.0, 1.9.2, 1.9.1, 1.9.0, 1.8.0, 1.7.0, 1.6.0, 1.5.0 og 1.4.0
 
+- Ændret (1.29.0): i en gruppe med et rum uden telestat bestemmer det højeste PID-signal blandt alle rum shuntens setpunkt (før kun rummet uden telestat, med tillæg på 0,5 °C hver 2. time for de andre)
 - Rettet (1.28.0): pigge i shuntens fremløb efter en pause. En telestat, der har været lukket i mindst 3 minutter, får nu kun sit kendte arbejdspunkt, til fremløbet reagerer (højst 25 minutter), og ved for højt fremløb lukkes den næsten, men ikke helt
 - Rettet (1.27.1): shuntens bund følger de øvrige rums gulvindstillinger, ikke deres kaskademål, som ellers kunne holde setpunktet højt, selv om PID'en stod på 0 %
 - Ændret (1.27.0): i en gruppe med et rum uden telestat sætter rummets PID shuntens setpunkt direkte, i stedet for trin på 0,5 °C hver 2. time
