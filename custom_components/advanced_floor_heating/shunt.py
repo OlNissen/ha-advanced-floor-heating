@@ -15,7 +15,7 @@ from .const import (
     CONF_SHUNT_VALVE, CONF_SHUNT_MAX, CONF_SHUNT_KP, CONF_SHUNT_KI,
     DEFAULT_SHUNT_MAX, DEFAULT_SHUNT_KP, DEFAULT_SHUNT_KI, DEFAULT_SHUNT_TARGET,
     SHUNT_TARGET_MIN, SHUNT_TARGET_MAX, SHUNT_MAX_MARGIN, SHUNT_PWM_SECONDS, SHUNT_INTERVAL_SECONDS,
-    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE, SHUNT_PID_SPAN, SUPPLY_MARGIN, SHUNT_COLD_MINUTES, SHUNT_WARM_MINUTES, SHUNT_WARM_RISE,
+    SHUNT_STUCK_MINUTES, SHUNT_STUCK_ERROR, SHUNT_STUCK_DUTY, SHUNT_RAMP, SHUNT_RAMP_ERROR, SHUNT_RAMP_RISE, SHUNT_RAMP_MAX, SHUNT_BACKOFF, SHUNT_OVERSHOOT, SHUNT_DOWN_FACTOR, SHUNT_BRAKE, SHUNT_BRAKE_MAX, SHUNT_BRAKE_BELOW, SHUNT_RAMP_FAST, SHUNT_RAMP_KNEE, SHUNT_STUCK_RISE, SHUNT_RETRY_MINUTES, SHUNT_AUTO_HOURS, SHUNT_AUTO_STEP, SHUNT_AUTO_SPARE, SHUNT_PID_SPAN, SHUNT_VALVE_FROM, SUPPLY_MARGIN, SHUNT_COLD_MINUTES, SHUNT_WARM_MINUTES, SHUNT_WARM_RISE,
     TEMP_VALID_MIN, TEMP_VALID_MAX, OPEN_ROOM_HYSTERESIS, DOMAIN,
 )
 from .notify import notify
@@ -347,6 +347,9 @@ class ShuntRegulator:
 
         0 % er de almindelige rums højeste gulvindstilling + SUPPLY_MARGIN, 100 % er SHUNT_PID_SPAN grader
         højere. Bunden følger bevidst ikke kaskademålene, som ellers ville holde setpunktet oppe ved 0 %.
+        Rummet uden telestat tæller fra 0 %. Et rum med egen telestat kan selv lukke af, så dets udgang
+        tæller først over SHUNT_VALVE_FROM (derfra 0 %, helt åben 100 %): en ventil, der blot holder sin
+        temperatur på 30 %, må ikke holde varmt vand oppe til rummet uden telestat.
         """
         def ready(room):
             # Lige efter en genstart har PID'en ikke regnet endnu, og uden føler er udgangen 0
@@ -363,9 +366,16 @@ class ShuntRegulator:
             low = max(r.effective_floor_target for r in opened)
         high = max(low, min(low + SHUNT_PID_SPAN, self.target_limit))
 
-        leader = max((r for r in rooms if ready(r)), key=lambda r: float(r._pid_signal))
+        def demand(room):
+            signal = max(0.0, min(100.0, float(room._pid_signal)))
+            if room in opened:
+                return signal
+            return max(0.0, (signal - SHUNT_VALVE_FROM) / (100.0 - SHUNT_VALVE_FROM) * 100.0)
+
+        # Ved lige krav har rummet uden telestat forrang
+        leader = max((r for r in rooms if ready(r)), key=lambda r: (demand(r), r in opened))
         self.leader = leader.name
-        output = max(0.0, min(100.0, float(leader._pid_signal)))
+        output = demand(leader)
         target = round(low + (high - low) * output / 100.0, 1)
         target = max(SHUNT_TARGET_MIN, min(self.target_limit, target))
         if abs(target - self.target) < 0.05:
