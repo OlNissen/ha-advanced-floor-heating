@@ -20,10 +20,6 @@ Room & Floor (1 Met): Prioritizes comfort (stops when the first target is reache
 
 Room & Floor (Both Met): Ensures both zones reach target (stops only when both targets are reached).
 
-📸 Screenshots
-(Insert your beautiful dashboard screenshots here)
-![Dashboard Preview](https://raw.githubusercontent.com/OlNissen/ha-advanced-floor-heating/main/screenshots/panel_preview.png)
-
 🚀 Installation
 Via HACS (Recommended)
 Open HACS in Home Assistant.
@@ -54,6 +50,20 @@ Kd: 1.0 (Derivative gain)
 
 PWM Cycle: 1800s (30 minutes is recommended for floor heating).
 
+📋 Dashboard
+The dashboard Advanced appears in the sidebar by itself, with a Heating tab: house mode, an overview of all rooms, the pumps and a thermostat card for each room. New rooms are added the next time the page loads. The other Advanced integrations share the dashboard and get their own tabs.
+
+You can add your own cards in the raw configuration of the dashboard:
+
+```yaml
+strategy:
+  type: custom:advanced
+  extra_cards:
+    heating: []
+```
+
+The thermostat card custom:advanced-floor-heating-card is included. If you installed it separately, remove the old resource.
+
 🛠 Services
 This integration provides specialized services to control the two temperature zones independently (perfect for automations or the Advanced Floor Heating Card):
 
@@ -72,5 +82,3 @@ pid_e: Current temperature error.
 
 🤝 Contributing & Support
 Found a bug or have a feature request? Please open an Issue or a Pull Request.
-
-Frontend Card: Find the matching Lovelace card here: lovelace-advanced-floor-heating-card
